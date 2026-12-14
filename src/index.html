@@ -27,6 +27,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v14M16 5v14"/></svg>
         <span data-i18n="nav_script">Naskah Video</span>
       </button>
+      <button class="tab" data-tab="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>
+        <span data-i18n="nav_dialog">Dialog</span>
+      </button>
       <button class="tab" data-tab="antrean">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 6h13M4 12h13M4 18h8"/><path d="m17 15 3 3-3 3"/></svg>
         <span data-i18n="nav_queue">Antrean</span>
@@ -208,6 +212,35 @@
           </div>
         </div>
       </section>
+    </section>
+
+    <!-- ============ DIALOG MULTI-SUARA ============ -->
+    <section id="tab-dialog" class="tab-page" hidden>
+      <div class="action-group">
+        <button id="dialog-add" class="primary sm">+ Tambah Baris</button>
+        <button id="dialog-example" class="ghost big">Contoh Dialog</button>
+        <button id="dialog-clear" class="ghost big">Bersihkan</button>
+        <label class="check"><input type="checkbox" id="dialog-normalize" checked /> Normalisasi angka</label>
+      </div>
+      <p class="note">Buat percakapan antara Speaker 1, Speaker 2, atau lebih. Klik “+ Tambah Baris” akan otomatis bergantian pembicara. Untuk suara baru, tambahkan dulu di menu <strong>Kelola Suara</strong>.</p>
+
+      <div id="dialog-lines"></div>
+      <div id="dialog-empty" class="empty-state">
+        <strong>Belum ada baris dialog</strong>
+        <span>Klik “+ Tambah Baris” atau “Contoh Dialog” untuk mulai menyusun percakapan.</span>
+      </div>
+
+      <div class="action-bar" id="dialog-actions" hidden>
+        <div class="action-group">
+          <button id="generate-dialog" class="primary">Generate Dialog</button>
+          <button id="queue-dialog" class="ghost big" data-i18n="add_queue">+ Antrean</button>
+          <button id="stop-dialog" class="danger" hidden>Berhenti</button>
+          <select id="dialog-mode" title="Mode clone">
+            <option value="clone">Clone biasa</option>
+            <option value="ultimate">Ultimate (pakai transkrip)</option>
+          </select>
+        </div>
+      </div>
     </section>
 
     <!-- ============ KELOLA SUARA ============ -->

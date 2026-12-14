@@ -79,12 +79,13 @@ document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    for (const page of ["biasa", "naskah", "suara", "antrean", "kamus", "riwayat", "pengaturan"]) {
+    for (const page of ["biasa", "naskah", "dialog", "suara", "antrean", "kamus", "riwayat", "pengaturan"]) {
       $("tab-" + page).hidden = page !== btn.dataset.tab;
     }
     const PAGE = {
       biasa: [t("nav_text"), t("page_text_sub")],
       naskah: [t("nav_script"), t("page_script_sub")],
+      dialog: [t("nav_dialog"), t("page_dialog_sub")],
       suara: [t("nav_voices"), t("page_voices_sub")],
       antrean: [t("nav_queue"), t("page_queue_sub")],
       kamus: [t("nav_dict"), t("page_dict_sub")],
@@ -147,6 +148,7 @@ async function refreshVoices() {
   sel.value = voices.some((v) => v.slug === prev) ? prev : (voices[0]?.slug || "");
   renderVoiceList();
   renderScenes();
+  if (typeof renderDialog === "function") renderDialog();
 }
 const voiceBySlug = (slug) => voices.find((v) => v.slug === slug);
 $("voice-select").addEventListener("change", (e) =>
@@ -1246,9 +1248,9 @@ if (savedScript && !$("script").value) { $("script").value = savedScript; }
 $("script").addEventListener("input", () => localStorage.setItem("narasuara-draft-script", $("script").value));
 
 // Keyboard shortcuts: Cmd+1..7, Space (play/pause), Esc (stop)
-const TAB_ORDER = ["biasa", "naskah", "antrean", "riwayat", "suara", "kamus", "pengaturan"];
+const TAB_ORDER = ["biasa", "naskah", "dialog", "antrean", "riwayat", "suara", "kamus", "pengaturan"];
 document.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key >= "1" && e.key <= "7") {
+  if ((e.metaKey || e.ctrlKey) && e.key >= "1" && e.key <= "8") {
     const tab = TAB_ORDER[parseInt(e.key, 10) - 1];
     if (tab) {
       e.preventDefault();
@@ -1325,6 +1327,162 @@ $("preview-norm").addEventListener("click", () => {
   refreshNormPreview();
 });
 textEl.addEventListener("input", refreshNormPreview);
+
+// ---------------- Dialog Multi-Suara ----------------
+let dialogLines = [];
+function saveDialogDraft() {
+  localStorage.setItem("narasuara-draft-dialog", JSON.stringify(dialogLines));
+}
+function nextDialogVoice() {
+  if (!voices.length) return "";
+  if (voices.length === 1) return voices[0].slug;
+  const last = dialogLines[dialogLines.length - 1]?.voiceSlug;
+  const idx = voices.findIndex((v) => v.slug === last);
+  return voices[(idx + 1) % voices.length].slug;
+}
+function renderDialog() {
+  const wrap = $("dialog-lines");
+  wrap.innerHTML = "";
+  $("dialog-empty").hidden = dialogLines.length > 0;
+  $("dialog-actions").hidden = dialogLines.length === 0;
+  dialogLines.forEach((line, i) => {
+    const card = document.createElement("div");
+    card.className = "scene-card";
+    card.innerHTML = `<div class="scene-head">
+      <span class="scene-title">Baris ${i + 1}</span>
+      <select class="dlg-voice" aria-label="Pembicara"></select>
+      <input type="text" class="dlg-control" placeholder="Gaya bicara (opsional)" />
+      <button type="button" class="ghost dlg-up" title="Naik">↑</button>
+      <button type="button" class="ghost dlg-down" title="Turun">↓</button>
+      <button type="button" class="ghost danger-text dlg-del" title="Hapus">×</button>
+    </div>
+    <textarea class="dlg-text" rows="2" placeholder="Tulis ucapan pembicara di sini…"></textarea>`;
+    const vsel = card.querySelector(".dlg-voice");
+    for (const v of voices) {
+      const o = document.createElement("option");
+      o.value = v.slug;
+      o.textContent = v.name;
+      vsel.appendChild(o);
+    }
+    if (line.voiceSlug && voices.some((v) => v.slug === line.voiceSlug)) vsel.value = line.voiceSlug;
+    else if (voices[0]) { line.voiceSlug = voices[0].slug; vsel.value = line.voiceSlug; }
+    vsel.addEventListener("change", () => { line.voiceSlug = vsel.value; saveDialogDraft(); });
+
+    const ctrl = card.querySelector(".dlg-control");
+    ctrl.value = line.control || "";
+    ctrl.addEventListener("input", () => { line.control = ctrl.value; saveDialogDraft(); });
+
+    const ta = card.querySelector(".dlg-text");
+    ta.value = line.text || "";
+    ta.addEventListener("input", () => { line.text = ta.value; saveDialogDraft(); });
+
+    card.querySelector(".dlg-up").disabled = i === 0;
+    card.querySelector(".dlg-down").disabled = i === dialogLines.length - 1;
+    card.querySelector(".dlg-up").addEventListener("click", () => {
+      [dialogLines[i - 1], dialogLines[i]] = [dialogLines[i], dialogLines[i - 1]];
+      saveDialogDraft(); renderDialog();
+    });
+    card.querySelector(".dlg-down").addEventListener("click", () => {
+      [dialogLines[i], dialogLines[i + 1]] = [dialogLines[i + 1], dialogLines[i]];
+      saveDialogDraft(); renderDialog();
+    });
+    card.querySelector(".dlg-del").addEventListener("click", () => {
+      dialogLines.splice(i, 1);
+      saveDialogDraft(); renderDialog();
+    });
+    wrap.appendChild(card);
+  });
+}
+
+$("dialog-add").addEventListener("click", () => {
+  dialogLines.push({ voiceSlug: nextDialogVoice(), text: "", control: "" });
+  saveDialogDraft();
+  renderDialog();
+  const areas = $("dialog-lines").querySelectorAll("textarea");
+  areas[areas.length - 1]?.focus();
+});
+
+$("dialog-example").addEventListener("click", () => {
+  const v1 = voices[0]?.slug || "";
+  const v2 = voices[1]?.slug || v1;
+  dialogLines = [
+    { voiceSlug: v1, text: "Eh, kamu tahu nggak kenapa banyak orang gagal mulai usaha?", control: "curious, conversational" },
+    { voiceSlug: v2, text: "Karena nggak punya modal besar ya?", control: "casual, questioning" },
+    { voiceSlug: v1, text: "Bukan cuma soal modal. Kebanyakan nunggu semuanya sempurna dulu, padahal bisa mulai dari Rp500.000.", control: "calm, clear explanation" },
+    { voiceSlug: v2, text: "Bener juga sih. Yang penting jalan dulu, baru diperbaiki sambil jalan.", control: "warm, agreeing" },
+  ];
+  saveDialogDraft();
+  renderDialog();
+});
+
+$("dialog-clear").addEventListener("click", () => {
+  dialogLines = [];
+  saveDialogDraft();
+  renderDialog();
+});
+
+function buildDialogSegments() {
+  const useNorm = $("dialog-normalize").checked;
+  const dMode = $("dialog-mode").value;
+  return dialogLines.map((line) => {
+    const voice = voiceBySlug(line.voiceSlug);
+    const raw = applyDictionary((line.text || "").trim(), dictionary);
+    const text = useNorm ? normalizeNumbers(raw, profile().lang) : raw;
+    return {
+      text,
+      control: dMode === "ultimate" ? "" : (line.control || "").trim(),
+      ref: voice?.ref_path || null,
+      prompt_text: dMode === "ultimate" ? (voice?.transcript || null) : null,
+    };
+  });
+}
+
+$("generate-dialog").addEventListener("click", async () => {
+  if (generating || !dialogLines.length) return;
+  const dMode = $("dialog-mode").value;
+  const segments = buildDialogSegments();
+  if (segments.some((s) => !s.text)) { setStatus("Ada baris dialog yang masih kosong."); return; }
+  setGenerating(true);
+  $("stop-dialog").hidden = false;
+  $("bar-fill").style.width = "0";
+  setStatus("Menyiapkan generate dialog…");
+  try {
+    const res = await invoke("generate_segments", { segments, mode: dMode, engine: engineKey });
+    await refreshHistory();
+    await playPath(res.out, res.out_dir.split("/").pop() + " / full.wav");
+    setStatus(`Dialog selesai (${res.duration_s} detik, ${segments.length} baris).`);
+    $("bar-fill").style.width = "100%";
+  } catch (err) {
+    setStatus("Gagal generate dialog: " + err);
+  } finally {
+    $("stop-dialog").hidden = true;
+    setGenerating(false);
+    refreshWorkerStatus();
+  }
+});
+
+$("stop-dialog").addEventListener("click", async () => {
+  await invoke("stop");
+});
+
+$("queue-dialog").addEventListener("click", async () => {
+  if (!dialogLines.length) return;
+  const dMode = $("dialog-mode").value;
+  const segments = buildDialogSegments();
+  if (segments.some((s) => !s.text)) { setStatus("Ada baris dialog yang masih kosong."); return; }
+  await addToQueue({
+    kind: "segments",
+    label: `Dialog (${segments.length} baris)`,
+    mode: dMode,
+    engine: engineKey,
+    segments,
+  });
+});
+
+try {
+  const savedDlg = JSON.parse(localStorage.getItem("narasuara-draft-dialog") || "[]");
+  if (Array.isArray(savedDlg) && savedDlg.length) dialogLines = savedDlg;
+} catch { /* ignore */ }
 
 // ---------------- Init fitur ----------------
 applyLang();

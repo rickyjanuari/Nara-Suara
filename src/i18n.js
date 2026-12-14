@@ -4,11 +4,12 @@ const STRINGS = {
   id: {
     tagline: "Studio clone suara lokal untuk Mac", profile: "Profil Channel",
     local_note: "lokal, tanpa internet",
-    nav_text: "Teks Biasa", nav_script: "Naskah Video", nav_voices: "Kelola Suara",
+    nav_text: "Teks Biasa", nav_script: "Naskah Video", nav_dialog: "Dialog", nav_voices: "Kelola Suara",
     nav_queue: "Antrean", nav_dict: "Kamus Pengucapan", nav_history: "Riwayat",
     nav_settings: "Pengaturan",
     page_text_sub: "Tulis teks, pilih suara dan gaya, lalu generate. ⌘+Enter untuk generate cepat.",
     page_script_sub: "Bagi naskah per scene — tiap scene bisa beda gaya dan beda suara.",
+    page_dialog_sub: "Susun percakapan antar pembicara (Speaker 1, Speaker 2, dst.) jadi satu audio + SRT.",
     page_voices_sub: "Pustaka suara lokalmu. Clone hanya suara dengan izin pemiliknya.",
     page_queue_sub: "Job generate berurutan, tersimpan, dengan notifikasi macOS.",
     page_dict_sub: "Kata yang sering salah dibaca, dibetulkan sekali untuk selamanya.",
@@ -42,7 +43,7 @@ const STRINGS = {
   en: {
     tagline: "Local voice-cloning studio for Mac", profile: "Channel Profile",
     local_note: "local, no internet needed",
-    nav_text: "Plain Text", nav_script: "Video Script", nav_voices: "Voices",
+    nav_text: "Plain Text", nav_script: "Video Script", nav_dialog: "Dialogue", nav_voices: "Voices",
     nav_queue: "Queue", nav_dict: "Pronunciation Dictionary", nav_history: "History",
     nav_settings: "Settings",
     page_text_sub: "Write text, pick a voice and style, then generate. ⌘+Enter to generate.",
