@@ -210,9 +210,9 @@ pub async fn polish_text_cli(
             && !ollama_model.starts_with('(');
         match prov.as_str() {
             "agy" => {
-                cmd.args(["-p", "--disable-slash-commands"]);
+                cmd.arg("--disable-slash-commands");
                 if use_model { cmd.args(["--model", &ollama_model]); }
-                cmd.arg(&full_prompt);
+                cmd.args(["-p", &full_prompt]);
             }
             "gemini" => {
                 if use_model { cmd.args(["-m", &ollama_model]); }
