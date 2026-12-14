@@ -77,6 +77,25 @@ const PROFILES = {
 
 [Penutup] Hebat, kalian sudah bisa. Besok kita lanjut ke pengurangan, tetap semangat belajar.`,
   },
+  sunda: {
+    label: "Basa Sunda", lang: "id",
+    defaultControl: "warm natural Sundanese Indonesian narration, relaxed Bandung accent, clear pace",
+    styles: [
+      { role: "hook", label: "Bubuka panasaran", control: "curious, warm Sundanese conversational tone, slightly upbeat" },
+      { role: "explanation", label: "Ngobrol santai", control: "relaxed, friendly Sundanese storytelling, natural Bandung accent" },
+      { role: "numbers", label: "Itungan jelas", control: "clear and steady Sundanese narration, slight pauses around numbers" },
+      { role: "closing", label: "Panutup akrab", control: "warm, encouraging Sundanese closing tone, friendly" },
+      { role: "energy", label: "Sumanget", control: "energetic, cheerful Sundanese narration, lively" },
+      { role: "relaxed", label: "Dongéng pelan", control: "slow, calm, intimate Sundanese storytelling voice" },
+    ],
+    example: `[Hook] Sampurasun baraya! Naha loba jalma nu hoyong usaha, tapi hésé ngamimitianana?
+
+[Isi] Lain kusabab teu boga modal, tapi seringna mah sieun gagal sateuacan nyobian. Padahal usaha leutik nu langsung jalan, jauh leuwih hadé tibatan rencana gedé nu ngan ukur dina pikiran.
+
+[Hitungan] Upami sapoé tiasa ngajual 50 gelas, harga Rp5.000 sagelasna, omzetna tos Rp250.000 sapoé. Sabulan tiasa nepi ka Rp7.500.000.
+
+[Penutup] Hayu atuh baraya, mimitian ti nu leutik heula. Nu penting mah tuluy ikhtiar jeung konsisten.`,
+  },
   english: {
     label: "English Narration", lang: "en",
     defaultControl: "clear neutral English narration, natural pace",
