@@ -1330,36 +1330,61 @@ textEl.addEventListener("input", refreshNormPreview);
 
 // ---------------- Dialog Multi-Suara ----------------
 let dialogLines = [];
+let dialogSpeakers = [];
 function saveDialogDraft() {
   localStorage.setItem("narasuara-draft-dialog", JSON.stringify(dialogLines));
 }
 function populateDialogSpeakers() {
-  const s1 = $("dlg-speaker-1");
-  const s2 = $("dlg-speaker-2");
-  if (!s1 || !s2) return;
-  const prev1 = s1.value;
-  const prev2 = s2.value;
-  s1.innerHTML = "";
-  s2.innerHTML = "";
-  for (const v of voices) {
-    const o1 = document.createElement("option");
-    o1.value = v.slug; o1.textContent = v.name;
-    s1.appendChild(o1);
-    const o2 = document.createElement("option");
-    o2.value = v.slug; o2.textContent = v.name;
-    s2.appendChild(o2);
+  const wrap = $("dlg-speakers");
+  if (!wrap) return;
+  if (dialogSpeakers.length < 2) {
+    dialogSpeakers = [voices[0]?.slug || "", voices[1]?.slug || voices[0]?.slug || ""];
   }
-  if (prev1 && voices.some((v) => v.slug === prev1)) s1.value = prev1;
-  else if (voices[0]) s1.value = voices[0].slug;
-  if (prev2 && voices.some((v) => v.slug === prev2)) s2.value = prev2;
-  else if (voices[1]) s2.value = voices[1].slug;
-  else if (voices[0]) s2.value = voices[0].slug;
+  wrap.innerHTML = "";
+  dialogSpeakers.forEach((slug, idx) => {
+    const box = document.createElement("div");
+    box.className = "field";
+    const head = document.createElement("div");
+    head.className = "file-row";
+    head.style.marginTop = "0";
+    head.innerHTML = `<label class="mini-label inline">Speaker ${idx + 1}</label>`;
+    if (dialogSpeakers.length > 2) {
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "ghost danger-text";
+      rm.textContent = "×";
+      rm.style.marginLeft = "auto";
+      rm.addEventListener("click", () => {
+        dialogSpeakers.splice(idx, 1);
+        populateDialogSpeakers();
+      });
+      head.appendChild(rm);
+    }
+    const sel = document.createElement("select");
+    sel.className = "full";
+    for (const v of voices) {
+      const o = document.createElement("option");
+      o.value = v.slug; o.textContent = v.name;
+      sel.appendChild(o);
+    }
+    if (slug && voices.some((v) => v.slug === slug)) sel.value = slug;
+    else if (voices[idx % Math.max(1, voices.length)]) {
+      dialogSpeakers[idx] = voices[idx % voices.length].slug;
+      sel.value = dialogSpeakers[idx];
+    }
+    sel.addEventListener("change", () => { dialogSpeakers[idx] = sel.value; });
+    box.append(head, sel);
+    wrap.appendChild(box);
+  });
 }
+$("dlg-add-speaker").addEventListener("click", () => {
+  const next = voices[dialogSpeakers.length % Math.max(1, voices.length)]?.slug || "";
+  dialogSpeakers.push(next);
+  populateDialogSpeakers();
+});
 function nextDialogVoice() {
-  const v1 = $("dlg-speaker-1")?.value || voices[0]?.slug || "";
-  const v2 = $("dlg-speaker-2")?.value || voices[1]?.slug || v1;
-  const last = dialogLines[dialogLines.length - 1]?.voiceSlug;
-  return last === v1 ? v2 : v1;
+  if (!dialogSpeakers.length) return voices[0]?.slug || "";
+  return dialogSpeakers[dialogLines.length % dialogSpeakers.length] || voices[0]?.slug || "";
 }
 function renderDialog() {
   populateDialogSpeakers();
@@ -1425,8 +1450,8 @@ $("dialog-add").addEventListener("click", () => {
 });
 
 $("dialog-example").addEventListener("click", () => {
-  const v1 = $("dlg-speaker-1")?.value || voices[0]?.slug || "";
-  const v2 = $("dlg-speaker-2")?.value || voices[1]?.slug || v1;
+  const v1 = dialogSpeakers[0] || voices[0]?.slug || "";
+  const v2 = dialogSpeakers[1] || voices[1]?.slug || v1;
   dialogLines = [
     { voiceSlug: v1, text: "Eh, kamu tahu nggak kenapa banyak orang gagal mulai usaha?", control: "curious, conversational" },
     { voiceSlug: v2, text: "Karena nggak punya modal besar ya?", control: "casual, questioning" },

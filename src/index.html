@@ -226,15 +226,12 @@
 
     <!-- ============ DIALOG MULTI-SUARA ============ -->
     <section id="tab-dialog" class="tab-page" hidden>
-      <div class="panel-surface controls-grid">
-        <div class="field">
-          <label class="field-label" for="dlg-speaker-1">Speaker 1</label>
-          <select id="dlg-speaker-1" class="full"></select>
+      <div class="panel-surface">
+        <div class="player-meta top">
+          <label class="field-label">Daftar Pembicara (Speaker)</label>
+          <button id="dlg-add-speaker" type="button" class="ghost">+ Tambah Speaker</button>
         </div>
-        <div class="field">
-          <label class="field-label" for="dlg-speaker-2">Speaker 2</label>
-          <select id="dlg-speaker-2" class="full"></select>
-        </div>
+        <div id="dlg-speakers" class="controls-grid"></div>
       </div>
 
       <div class="action-group">
@@ -243,7 +240,7 @@
         <button id="dialog-clear" class="ghost big">Bersihkan</button>
         <label class="check"><input type="checkbox" id="dialog-normalize" checked /> Normalisasi angka</label>
       </div>
-      <p class="note">Pilih suara Speaker 1 &amp; Speaker 2 di atas — tiap baris baru otomatis bergantian, dan tetap bisa diganti per baris. Untuk menambah suara baru, buka <strong>Kelola Suara</strong>.</p>
+      <p class="note">Tambah berapa pun Speaker di atas — tiap baris baru otomatis bergiliran (Speaker 1 → 2 → 3 → …), dan tetap bisa diganti per baris. Untuk menambah suara baru, buka <strong>Kelola Suara</strong>.</p>
 
       <div id="dialog-lines"></div>
       <div id="dialog-empty" class="empty-state">
