@@ -55,6 +55,7 @@ fn main() {
             storage::notify,
             storage::pick_file,
             storage::read_text_file,
+            storage::polish_text_cli,
             audio::export_audio,
             audio::process_audio,
             audio::mix_music,

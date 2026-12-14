@@ -103,6 +103,16 @@
             <span id="estimate">perkiraan durasi ±0 detik</span>
           </div>
           <div class="toolbar-right">
+            <select id="polish-lang" title="Bahasa target untuk poles teks AI">
+              <option value="sunda">Basa Sunda</option>
+              <option value="id">Indonesia Lisan</option>
+              <option value="jawa">Basa Jawa</option>
+              <option value="en">English</option>
+              <option value="Japanese">Jepang</option>
+              <option value="Arabic">Arab</option>
+              <option value="Korean">Korea</option>
+            </select>
+            <button id="polish-btn" type="button" class="ghost" title="Analisa & poles teks agar natural dibacakan TTS">Poles Teks (AI)</button>
             <button id="preview-norm" type="button" class="ghost" title="Lihat teks setelah kamus & normalisasi angka">Cek Bacaan</button>
             <span class="kbd-hint"><kbd>⌘</kbd><kbd>↵</kbd> Generate</span>
           </div>
@@ -391,6 +401,33 @@
           <div class="actions">
             <button id="save-custom-profile" class="primary" data-i18n="save_profile">Simpan Profil Custom</button>
             <button id="delete-custom-profile" class="ghost big danger-text" data-i18n="delete_profile">Hapus Profil Custom Aktif</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <label class="field-label">AI Poles Teks (CLI)</label>
+        <div class="player-card">
+          <p class="note">Hubungkan ke AI CLI yang sudah terpasang di Mac untuk memoles teks (Basa Sunda, Jawa, Indonesia lisan, English, dll.) agar lebih natural sebelum dibacakan TTS.</p>
+          <div class="row-2">
+            <div>
+              <label class="mini-label" for="ai-cli-select">AI CLI</label>
+              <select id="ai-cli-select" class="full">
+                <option value="agy">Antigravity (agy)</option>
+                <option value="gemini">Gemini CLI (gemini)</option>
+                <option value="claude">Claude Code (claude)</option>
+                <option value="codex">Codex CLI (codex)</option>
+                <option value="ollama">Ollama (lokal/offline)</option>
+              </select>
+            </div>
+            <div>
+              <label class="mini-label" for="ai-cli-model">Model Ollama (khusus Ollama)</label>
+              <input id="ai-cli-model" type="text" value="llama3.2" placeholder="mis. llama3.2, qwen2.5" />
+            </div>
+          </div>
+          <div class="actions">
+            <button id="save-ai-cli" class="primary sm">Simpan AI CLI</button>
+            <span id="ai-cli-status" class="note"></span>
           </div>
         </div>
       </div>

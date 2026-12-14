@@ -1484,10 +1484,49 @@ try {
   if (Array.isArray(savedDlg) && savedDlg.length) dialogLines = savedDlg;
 } catch { /* ignore */ }
 
+// ---------------- AI Poles Teks (CLI: agy/gemini/claude/codex/ollama) ----------------
+async function loadAiCliSettings() {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  $("ai-cli-select").value = s.ai_cli || "agy";
+  $("ai-cli-model").value = s.ai_model || "llama3.2";
+}
+$("save-ai-cli").addEventListener("click", async () => {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  s.ai_cli = $("ai-cli-select").value;
+  s.ai_model = $("ai-cli-model").value.trim() || "llama3.2";
+  await invoke("store_save", { name: "settings", data: s });
+  $("ai-cli-status").textContent = `Tersimpan (${s.ai_cli}).`;
+  setTimeout(() => { $("ai-cli-status").textContent = ""; }, 2500);
+});
+
+$("polish-btn").addEventListener("click", async () => {
+  const raw = textEl.value.trim();
+  if (!raw) { setStatus("Tulis dulu teks yang ingin dipoles."); textEl.focus(); return; }
+  const btn = $("polish-btn");
+  const targetLang = $("polish-lang").value;
+  btn.disabled = true;
+  btn.textContent = "Memoles…";
+  setStatus(`Memoles teks ke ${$("polish-lang").selectedOptions[0].textContent} via AI CLI…`);
+  try {
+    const polished = await invoke("polish_text_cli", { text: raw, lang: targetLang });
+    textEl.value = polished;
+    localStorage.setItem("narasuara-draft-text", polished);
+    updateCount();
+    refreshNormPreview();
+    setStatus("Teks selesai dipoles oleh AI CLI. Siap di-generate.");
+  } catch (err) {
+    setStatus(String(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Poles Teks (AI)";
+  }
+});
+
 // ---------------- Init fitur ----------------
 applyLang();
 loadDictionary();
 loadCustomProfiles();
 loadQualitySettings();
+loadAiCliSettings();
 loadQueue();
 refreshApiStatus();

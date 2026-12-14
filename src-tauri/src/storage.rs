@@ -93,3 +93,101 @@ pub fn read_text_file(path: String) -> Result<String, String> {
     std::fs::read_to_string(&p).map_err(|e| format!("Gagal membaca file: {e}"))
 }
 
+fn find_cli(name: &str) -> Option<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let candidates = [
+        PathBuf::from(format!("{home}/.local/bin/{name}")),
+        PathBuf::from(format!("/opt/homebrew/bin/{name}")),
+        PathBuf::from(format!("/usr/local/bin/{name}")),
+        PathBuf::from(format!("/usr/bin/{name}")),
+    ];
+    candidates.into_iter().find(|p| p.exists())
+}
+
+#[tauri::command]
+pub async fn polish_text_cli(
+    text: String,
+    lang: String,
+    provider: Option<String>,
+    model: Option<String>,
+) -> Result<String, String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("Teks kosong.".into());
+    }
+    let cfg = load_store("settings");
+    let prov = provider
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| cfg.get("ai_cli").and_then(|v| v.as_str()).map(|s| s.to_string()))
+        .unwrap_or_else(|| "agy".into());
+    let ollama_model = model
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| cfg.get("ai_model").and_then(|v| v.as_str()).map(|s| s.to_string()))
+        .unwrap_or_else(|| "llama3.2".into());
+
+    let instruction = match lang.as_str() {
+        "sunda" => "Ubah dan poles teks berikut menjadi Basa Sunda lisan yang sangat natural seperti orang Sunda Bandung berbicara sehari-hari (gunakan partikel lisan seperti mah, téh, atuh, geura bila cocok, kalimat pendek dengan tanda baca jeda napas yang enak dibacakan TTS). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
+        "id" => "Poles teks berikut menjadi Bahasa Indonesia lisan yang natural, mengalir, dan enak dibacakan untuk narasi audio/video (kalimat tidak terlalu panjang, tanda koma jeda napas pas). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
+        "jawa" => "Ubah dan poles teks berikut menjadi Bahasa Jawa lisan yang natural seperti penutur asli berbicara sehari-hari, dengan jeda koma yang enak dibacakan TTS. Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
+        "en" => "Rewrite and polish the following text into natural, conversational spoken English suitable for voiceover narration (clear rhythm, natural breathing pauses). Keep the original meaning. Return ONLY the polished text with no explanation or quotes.",
+        other => {
+            // handled below
+            let _ = other;
+            ""
+        }
+    };
+    let full_prompt = if instruction.is_empty() {
+        format!(
+            "Translate and polish the following text into natural spoken {lang} suitable for voiceover narration (natural rhythm and breathing pauses). Keep the original meaning. Return ONLY the polished text with no explanation or quotes.\n\n{text}"
+        )
+    } else {
+        format!("{instruction}\n\n{text}")
+    };
+
+    let bin = find_cli(&prov).ok_or_else(|| {
+        format!("CLI '{prov}' tidak ditemukan di Mac ini. Pilih CLI lain di Pengaturan → AI Poles Teks.")
+    })?;
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path_env = format!(
+        "{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    );
+
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new(&bin);
+        cmd.env("PATH", &path_env);
+        match prov.as_str() {
+            "agy" => {
+                cmd.args(["-p", "--disable-slash-commands", &full_prompt]);
+            }
+            "gemini" | "claude" => {
+                cmd.args(["-p", &full_prompt]);
+            }
+            "codex" => {
+                cmd.args(["exec", &full_prompt]);
+            }
+            "ollama" => {
+                cmd.args(["run", &ollama_model, &full_prompt]);
+            }
+            _ => {
+                cmd.args(["-p", &full_prompt]);
+            }
+        }
+        cmd.output()
+    })
+    .await
+    .map_err(|e| format!("Task gagal: {e}"))?
+    .map_err(|e| format!("Gagal menjalankan CLI: {e}"))?;
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let tail: String = err.lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
+        return Err(format!("AI CLI gagal: {tail}"));
+    }
+    let result = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if result.is_empty() {
+        return Err("AI CLI mengembalikan teks kosong.".into());
+    }
+    Ok(result)
+}
+
