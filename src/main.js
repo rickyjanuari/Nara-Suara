@@ -1566,6 +1566,26 @@ $("save-ai-cli").addEventListener("click", async () => {
   $("ai-cli-status").textContent = `Tersimpan (${s.ai_cli} · ${s.ai_model}).`;
   setTimeout(() => { $("ai-cli-status").textContent = ""; }, 2500);
 });
+$("test-ai-cli").addEventListener("click", async () => {
+  const btn = $("test-ai-cli");
+  const provider = $("ai-cli-select").value;
+  const model = $("ai-cli-model").value || "default";
+  btn.disabled = true;
+  $("ai-cli-status").textContent = `Mengetes ${provider}…`;
+  try {
+    const out = await invoke("polish_text_cli", {
+      text: "Halo, ini tes koneksi singkat.",
+      lang: "id",
+      provider,
+      model,
+    });
+    $("ai-cli-status").textContent = `Terhubung (${provider}): "${out.slice(0, 60)}"`;
+  } catch (err) {
+    $("ai-cli-status").textContent = String(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 $("polish-btn").addEventListener("click", async () => {
   const raw = textEl.value.trim();
