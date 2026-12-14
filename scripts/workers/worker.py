@@ -35,9 +35,22 @@ def load_model():
     import torch  # noqa: F401
     from voxcpm import VoxCPM
 
-    _model = VoxCPM.from_pretrained(
-        "openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="mps"
-    )
+    lora_dir = os.environ.get("NARASUARA_LORA_DIR") or os.path.join(wc.BASE, "lora")
+    lora_kw = {}
+    if os.path.isdir(lora_dir) and any(
+        f.endswith((".safetensors", ".ckpt", ".pt")) for f in os.listdir(lora_dir)
+    ):
+        lora_kw["lora_weights_path"] = lora_dir
+        wc.emit({"type": "status", "msg": "Memuat model VoxCPM2 + LoRA suara lokal…"})
+
+    try:
+        _model = VoxCPM.from_pretrained(
+            "openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="mps", **lora_kw
+        )
+    except TypeError:
+        _model = VoxCPM.from_pretrained(
+            "openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="mps"
+        )
     wc.emit({"type": "status", "msg": f"Model siap ({time.time() - t0:.0f} detik)."})
     return _model
 
