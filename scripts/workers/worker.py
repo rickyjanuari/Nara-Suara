@@ -20,6 +20,18 @@ def load_model():
         return _model
     wc.emit({"type": "status", "msg": "Memuat model VoxCPM2… (generate pertama ±1–2 menit)"})
     t0 = time.time()
+    # Fix invalid SSL_CERT_FILE when launched from macOS .app bundle
+    cert_env = os.environ.get("SSL_CERT_FILE")
+    if not cert_env or not os.path.exists(cert_env):
+        try:
+            import certifi
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+        except Exception:
+            os.environ.pop("SSL_CERT_FILE", None)
+    # Use local HuggingFace cache offline when model is already downloaded
+    hf_cache = os.path.expanduser("~/.cache/huggingface/hub/models--openbmb--VoxCPM2")
+    if os.path.isdir(hf_cache):
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
     import torch  # noqa: F401
     from voxcpm import VoxCPM
 
