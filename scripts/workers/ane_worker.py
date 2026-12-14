@@ -37,7 +37,8 @@ def voice_prompt(model, ref, mode, prompt_text):
     return _voice_cache[key]
 
 
-def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed):
+def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed,
+              cfg_value=2.0, steps=10):
     if mode == "design":
         kw = {"mode": "design",
               "instruct": control or "Suara pria Indonesia dewasa, hangat dan jelas"}

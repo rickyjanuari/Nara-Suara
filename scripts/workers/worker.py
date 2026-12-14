@@ -30,7 +30,8 @@ def load_model():
     return _model
 
 
-def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed):
+def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed,
+              cfg_value=2.0, steps=10):
     import torch
 
     torch.manual_seed(seed)
@@ -48,8 +49,8 @@ def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed):
         kw = {"reference_wav_path": ref}
         if control:
             gen_text = f"({control}){chunk}"
-    return model.generate(text=gen_text, cfg_value=2.0,
-                          inference_timesteps=10, **kw)
+    return model.generate(text=gen_text, cfg_value=cfg_value,
+                          inference_timesteps=steps, **kw)
 
 
 def main():

@@ -304,6 +304,33 @@
       </div>
 
       <div class="section-block">
+        <label class="field-label">Kualitas &amp; Naturalness</label>
+        <div class="player-card">
+          <p class="note">Atur keluwesan suara dan jeda antar-kalimat. CFG lebih rendah (1.6–1.8) + steps lebih tinggi (15–20) biasanya lebih halus di engine PyTorch.</p>
+          <div class="file-row">
+            <label class="mini-label inline" for="cfg-value">CFG Value</label>
+            <input id="cfg-value" type="range" min="1.2" max="3.0" step="0.1" value="2.0" />
+            <span id="cfg-value-val" class="note mono">2.0</span>
+          </div>
+          <div class="file-row">
+            <label class="mini-label inline" for="infer-steps">Steps (PyTorch)</label>
+            <input id="infer-steps" type="range" min="6" max="25" step="1" value="10" />
+            <span id="infer-steps-val" class="note mono">10</span>
+          </div>
+          <div class="file-row">
+            <label class="mini-label inline" for="chunk-pause">Jeda kalimat</label>
+            <input id="chunk-pause" type="range" min="0" max="1.0" step="0.05" value="0.25" />
+            <span id="chunk-pause-val" class="note mono">0.25 dtk</span>
+          </div>
+          <div class="actions">
+            <button id="save-quality" class="primary sm">Simpan Pengaturan Suara</button>
+            <button id="reset-quality" class="ghost">Reset Default</button>
+            <span id="quality-status" class="note"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
         <label class="field-label" data-i18n="settings_profile">Profil Channel custom</label>
         <div class="player-card">
           <p class="note" data-i18n="custom_profile_note">Simpan gaya profil yang sedang aktif sebagai profil custom dengan nama sendiri.</p>

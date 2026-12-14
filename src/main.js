@@ -1032,9 +1032,42 @@ listen("tauri://drag-drop", async (e) => {
   }
 });
 
+// ---------------- Kualitas & Naturalness ----------------
+function updateQualityLabels() {
+  $("cfg-value-val").textContent = parseFloat($("cfg-value").value).toFixed(1);
+  $("infer-steps-val").textContent = $("infer-steps").value;
+  $("chunk-pause-val").textContent = parseFloat($("chunk-pause").value).toFixed(2) + " dtk";
+}
+async function loadQualitySettings() {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  $("cfg-value").value = s.cfg_value ?? 2.0;
+  $("infer-steps").value = s.steps ?? 10;
+  $("chunk-pause").value = s.pause_s ?? 0.25;
+  updateQualityLabels();
+}
+["cfg-value", "infer-steps", "chunk-pause"].forEach((id) =>
+  $(id).addEventListener("input", updateQualityLabels));
+$("save-quality").addEventListener("click", async () => {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  s.cfg_value = parseFloat($("cfg-value").value);
+  s.steps = parseInt($("infer-steps").value, 10);
+  s.pause_s = parseFloat($("chunk-pause").value);
+  await invoke("store_save", { name: "settings", data: s });
+  $("quality-status").textContent = "Tersimpan.";
+  setTimeout(() => { $("quality-status").textContent = ""; }, 2500);
+});
+$("reset-quality").addEventListener("click", async () => {
+  $("cfg-value").value = 2.0;
+  $("infer-steps").value = 10;
+  $("chunk-pause").value = 0.25;
+  updateQualityLabels();
+  $("save-quality").click();
+});
+
 // ---------------- Init fitur ----------------
 applyLang();
 loadDictionary();
 loadCustomProfiles();
+loadQualitySettings();
 loadQueue();
 refreshApiStatus();

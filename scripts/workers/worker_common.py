@@ -102,14 +102,28 @@ def srt_time(sec):
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+def apply_edge_fade(wav, sr, fade_ms=10):
+    """Apply a short linear fade-in/out to prevent clicks at chunk boundaries."""
+    import numpy as np
+
+    arr = np.asarray(wav, dtype=np.float32).copy()
+    n = min(int(sr * fade_ms / 1000.0), len(arr) // 2)
+    if n > 1:
+        ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)
+        arr[:n] *= ramp
+        arr[-n:] *= ramp[::-1]
+    return arr
+
+
 def gen_audio(model, sr, text, mode, control, ref, prompt_text, gen_chunk,
-              engine_suffix="", seed_base=42, scene=None, total_scenes=None):
+              engine_suffix="", seed_base=42, scene=None, total_scenes=None,
+              cfg_value=2.0, steps=10, pause_s=0.25):
     import numpy as np
 
     chunks = split_chunks(text)
     total = len(chunks)
     parts = []
-    silence = np.zeros(int(sr * 0.25), dtype=np.float32)
+    silence = np.zeros(int(sr * max(0.0, float(pause_s))), dtype=np.float32)
     ref = ref or default_ref()
     for i, chunk in enumerate(chunks, 1):
         check_cancelled()
@@ -125,9 +139,10 @@ def gen_audio(model, sr, text, mode, control, ref, prompt_text, gen_chunk,
             emit(ev)
             emit({"type": "status",
                   "msg": f"Generate bagian {i} dari {total}…{engine_suffix}"})
-        wav = gen_chunk(model, chunk, mode, control, ref, prompt_text, seed_base + i)
-        parts.append(np.asarray(wav, dtype=np.float32))
-        if i < total:
+        wav = gen_chunk(model, chunk, mode, control, ref, prompt_text,
+                        seed_base + i, cfg_value=cfg_value, steps=steps)
+        parts.append(apply_edge_fade(wav, sr))
+        if i < total and len(silence) > 0:
             parts.append(silence)
     audio = np.concatenate(parts) if len(parts) > 1 else parts[0]
     return audio, sr
@@ -149,6 +164,9 @@ def handle_single(req, load_model, get_sr, gen_chunk, engine_suffix="", subtype=
         (req.get("control") or "").strip(),
         req.get("ref"), req.get("prompt_text"),
         gen_chunk=gen_chunk, engine_suffix=engine_suffix,
+        cfg_value=float(req.get("cfg_value") or 2.0),
+        steps=int(req.get("steps") or 10),
+        pause_s=float(req.get("pause_s") if req.get("pause_s") is not None else 0.25),
     )
     os.makedirs(os.path.dirname(out), exist_ok=True)
     sf.write(out, audio, sr, **({"subtype": subtype} if subtype else {}))
@@ -187,6 +205,9 @@ def handle_segments(req, load_model, get_sr, gen_chunk, engine_suffix="", subtyp
             gen_chunk=gen_chunk, engine_suffix=engine_suffix,
             seed_base=42 + idx * 100,
             scene=idx, total_scenes=len(segments),
+            cfg_value=float(req.get("cfg_value") or 2.0),
+            steps=int(req.get("steps") or 10),
+            pause_s=float(req.get("pause_s") if req.get("pause_s") is not None else 0.25),
         )
         fname = f"scene-{idx:02d}.wav"
         sf.write(os.path.join(out_dir, fname), audio, sr, **write_kw)
