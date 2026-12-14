@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# NaraSuara engine setup — idempotent, safe to re-run.
+# Usage: scripts/setup.sh [--engine ane|fast|pytorch|all] [--dry-run]
+set -euo pipefail
+
+ENGINE="ane"
+DRY_RUN=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --engine) ENGINE="${2:?--engine needs a value}"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) echo "Usage: $0 [--engine ane|fast|pytorch|all] [--dry-run]"; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+done
+
+DATA_DIR="${NARASUARA_DATA_DIR:-$HOME/voxcpm-ricky}"
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHON_BIN="$(command -v python3.12 || command -v python3 || true)"
+
+run() {
+  if [ "$DRY_RUN" = 1 ]; then echo "[dry-run] $*"; else echo "+ $*"; "$@"; fi
+}
+
+echo "NaraSuara setup — engine: $ENGINE, data dir: $DATA_DIR"
+[ "$(uname -s)" = "Darwin" ] || { echo "NaraSuara membutuhkan macOS (Apple Silicon)."; exit 1; }
+[ "$(uname -m)" = "arm64" ] || { echo "NaraSuara membutuhkan Apple Silicon (arm64)."; exit 1; }
+[ -n "$PYTHON_BIN" ] || { echo "Python 3.12 tidak ditemukan. Install: brew install python@3.12"; exit 1; }
+
+run mkdir -p "$DATA_DIR/voices" "$DATA_DIR/outputs" "$DATA_DIR/bin"
+for w in worker.py ane_worker.py; do
+  if [ -f "$DATA_DIR/$w" ]; then
+    echo "Worker $w sudah ada — tidak ditimpa."
+  else
+    run cp "$REPO_DIR/scripts/workers/$w" "$DATA_DIR/$w"
+  fi
+done
+
+setup_ane() {
+  echo "== Engine Tercepat (ANE) — butuh macOS 27 =="
+  if [ ! -x "$DATA_DIR/ane-env/bin/python" ]; then
+    run "$PYTHON_BIN" -m venv "$DATA_DIR/ane-env"
+  fi
+  run "$DATA_DIR/ane-env/bin/pip" install --upgrade pip
+  run "$DATA_DIR/ane-env/bin/pip" install "tinkerbox-ane[speech]"
+  echo "Model ANE (~4 GB, subset chip kamu) terunduh otomatis saat generate pertama."
+}
+
+setup_fast() {
+  echo "== Engine Cepat (Rust/Metal, voxcpm-rs) =="
+  if [ -x "$DATA_DIR/bin/voxcpm" ]; then
+    echo "bin/voxcpm sudah ada — dilewati."
+    return
+  fi
+  command -v cargo >/dev/null || { echo "Cargo tidak ditemukan. Install Rust: https://rustup.rs"; exit 1; }
+  SRC="$DATA_DIR/voxcpm-rs-src"
+  if [ ! -d "$SRC" ]; then
+    run git clone https://github.com/tyrchen/voxcpm-rs "$SRC"
+  fi
+  echo "Catatan: build butuh Metal Toolchain Xcode (xcodebuild -downloadComponent MetalToolchain)."
+  run cargo build --release --manifest-path "$SRC/Cargo.toml"
+  run cp "$SRC/target/release/voxcpm" "$DATA_DIR/bin/voxcpm"
+  echo "Model 8-bit (~3,2 GB) terunduh otomatis saat generate pertama."
+}
+
+setup_pytorch() {
+  echo "== Engine Kualitas Maksimum (PyTorch, opsional, paling lambat) =="
+  if [ ! -x "$DATA_DIR/.venv/bin/python" ]; then
+    run "$PYTHON_BIN" -m venv "$DATA_DIR/.venv"
+  fi
+  run "$DATA_DIR/.venv/bin/pip" install --upgrade pip
+  run "$DATA_DIR/.venv/bin/pip" install voxcpm
+}
+
+case "$ENGINE" in
+  ane) setup_ane ;;
+  fast) setup_fast ;;
+  pytorch) setup_pytorch ;;
+  all) setup_ane; setup_fast; setup_pytorch ;;
+  *) echo "Engine tidak dikenal: $ENGINE (ane|fast|pytorch|all)" >&2; exit 1 ;;
+esac
+
+echo "Selesai. Buka NaraSuara.app, tambahkan suara pertamamu di tab Kelola Suara, lalu generate."

@@ -1,0 +1,11 @@
+{
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "name": "narasuara",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "version": "0.2.0"
+}

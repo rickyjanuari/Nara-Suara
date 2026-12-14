@@ -1,0 +1,23 @@
+# Build outputs
+src-tauri/target/
+target/
+node_modules/
+dist/
+*.app
+*.dmg
+
+# Local / personal data — never commit voices or generated audio
+voices/
+outputs/
+models/
+.venv/
+ane-env/
+*.wav
+*.mp3
+*.m4a
+*.bak
+*.bak-*
+.DS_Store
+idle-test.log
+*.log
+.env

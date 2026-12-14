@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NaraSuara</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="head-text">
+        <h1>NaraSuara</h1>
+        <p class="sub">Studio clone suara lokal untuk Mac</p>
+      </div>
+    </div>
+    <nav class="side-nav" aria-label="Menu utama">
+      <button class="tab active" data-tab="biasa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Teks Biasa</span></button>
+      <button class="tab" data-tab="naskah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v14M16 5v14"/></svg><span>Naskah Video</span></button>
+      <button class="tab" data-tab="suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg><span>Kelola Suara</span></button>
+      <button class="tab" data-tab="riwayat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 8v4l3 2"/></svg><span>Riwayat</span></button>
+    </nav>
+    <div class="side-profile">
+      <div class="profile-box">
+    <label for="profile">Profil Channel</label>
+    <select id="profile"></select>
+  </div>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="profile-box engine-box">
+    <label>Engine</label>
+    <div class="segmented" id="engine-segmented" role="tablist" aria-label="Pilih engine">
+      <button data-engine="ane" title="Apple Neural Engine, macOS 27">Tercepat · ANE <small>±0,8×</small></button>
+      <button data-engine="fast" title="Rust + Metal">Cepat · Rust/Metal <small>±1,5×</small></button>
+      <button data-engine="pytorch" title="PyTorch MPS, kualitas maksimum">Kualitas Maks. · PyTorch</button>
+    </div>
+  </div>
+      <div id="worker-status" class="worker-status" aria-live="polite">
+  <span class="dot" id="worker-dot"></span><span id="worker-status-text">Memeriksa worker…</span>
+</div>
+      <p class="version">NaraSuara v0.2.0 · lokal, tanpa internet</p>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="page-head">
+      <h2 id="page-title">Teks Biasa</h2>
+      <p class="page-sub" id="page-sub">Tulis teks, pilih suara dan gaya, lalu generate. ⌘+Enter untuk generate cepat.</p>
+    </div>
+    <div id="status-wrap" hidden>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <p id="status"></p>
+    </div>
+<!-- ============ TEKS BIASA ============ -->
+<section id="tab-biasa" class="tab-page">
+  <label class="field-label" for="text">Teks yang dibacakan</label>
+  <textarea id="text" rows="6" placeholder="Tulis teksnya di sini…"></textarea>
+  <div class="meta"><span id="count">0 karakter</span><span id="estimate">perkiraan durasi ±0 detik</span></div>
+
+  <div class="row-2">
+    <div>
+      <label class="field-label" for="voice-select">Suara</label>
+      <select id="voice-select" class="full"></select>
+    </div>
+    <div>
+      <label class="field-label">Mode</label>
+      <div class="modes">
+        <button class="mode active" data-mode="clone">Clone</button>
+        <button class="mode" data-mode="ultimate">Ultimate</button>
+        <button class="mode" data-mode="design">Voice design</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="control-wrap">
+    <label class="field-label" for="control" id="control-label">Gaya bicara (opsional)</label>
+    <input id="control" type="text" placeholder="mis. sedikit lebih cepat, nada ceria" />
+  </div>
+
+  <div class="actions">
+    <button id="generate" class="primary">Generate suara</button>
+    <button id="stop" class="danger" hidden>Berhenti</button>
+    <p class="note first-note">Engine Tercepat (ANE): generate ±0,8× durasi audio, model dimuat ±3 detik sekali. Worker otomatis dimatikan setelah 10 menit idle untuk hemat RAM; generate berikutnya memuat model lagi (±3 detik untuk ANE). Pintasan: ⌘+Enter untuk generate.</p>
+  </div>
+</section>
+
+<!-- ============ NASKAH VIDEO ============ -->
+<section id="tab-naskah" class="tab-page" hidden>
+  <label class="field-label" for="script">Naskah video</label>
+  <textarea id="script" rows="8" placeholder="Tempel naskah lengkap di sini. Pisahkan scene dengan baris kosong. Boleh pakai penanda [Hook], [Isi], [Hitungan], [Penutup] di awal scene."></textarea>
+  <div class="actions">
+    <button id="split" class="primary">Bagi per Scene</button>
+    <button id="example" class="ghost big">Contoh Naskah</button>
+    <label class="check"><input type="checkbox" id="normalize" checked /> Normalisasi angka (Rp5.000 → lima ribu rupiah)</label>
+  </div>
+  <p class="note">Tiap scene bisa beda gaya dan beda suara — cocok untuk dialog. Profil Channel menentukan gaya bawaan tiap scene.</p>
+
+  <div id="scenes"></div>
+  <div id="scenes-empty" class="empty-state">
+    <strong>Belum ada scene.</strong>
+    <span>Tempel naskah di atas lalu klik “Bagi per Scene”, atau mulai dari Contoh Naskah.</span>
+  </div>
+
+  <div class="actions" id="naskah-actions" hidden>
+    <button id="generate-scenes" class="primary">Generate Semua Scene</button>
+    <button id="stop-scenes" class="danger" hidden>Berhenti</button>
+    <select id="naskah-mode" title="Mode clone">
+      <option value="clone">Clone biasa</option>
+      <option value="ultimate">Ultimate (pakai transkrip suara)</option>
+    </select>
+    <p class="note first-note">Engine Tercepat (ANE): generate ±0,8× durasi audio, model dimuat ±3 detik sekali. Worker otomatis dimatikan setelah 10 menit idle untuk hemat RAM; generate berikutnya memuat model lagi (±3 detik untuk ANE). Pintasan: ⌘+Enter untuk generate.</p>
+  </div>
+
+  <section id="naskah-result" hidden>
+    <label class="field-label">Hasil naskah</label>
+    <div class="player-card">
+      <audio id="naskah-player" controls></audio>
+      <div class="player-meta">
+        <span id="naskah-result-name"></span>
+        <button id="open-naskah-folder" class="ghost">Buka Folder</button>
+      </div>
+      <p class="note">File per-scene + subtitle naskah.srt sudah siap di folder hasil untuk editing video.</p>
+      <div id="scene-plays"></div>
+    </div>
+  </section>
+</section>
+
+<!-- ============ KELOLA SUARA ============ -->
+<section id="tab-suara" class="tab-page" hidden>
+  <label class="field-label">Pustaka suara</label>
+  <ul id="voice-list"></ul>
+  <div id="voices-empty" class="empty-state" hidden>
+    <strong>Belum ada suara.</strong>
+    <span>Tambahkan rekaman referensi pertamamu di bawah — idealnya 10–30 detik, bersih, satu orang. Pastikan ada izin dari pemilik suara.</span>
+  </div>
+
+  <label class="field-label">Tambah suara baru</label>
+  <div class="player-card">
+    <div class="row-2">
+      <div>
+        <label class="mini-label" for="new-voice-name">Nama suara</label>
+        <input id="new-voice-name" type="text" placeholder="mis. Istri, Narator Horor, Teman A" />
+      </div>
+      <div>
+        <label class="mini-label">Rekaman referensi (mp3/wav/m4a, ideal 10–30 detik)</label>
+        <div class="file-row">
+          <button id="pick-file" class="ghost big">Pilih File…</button>
+          <span id="picked-name" class="note">Belum ada file dipilih</span>
+        </div>
+      </div>
+    </div>
+    <label class="mini-label" for="new-voice-transcript">Transkrip persis rekaman (opsional, untuk mode Ultimate)</label>
+    <textarea id="new-voice-transcript" rows="2" placeholder="Tulis persis kata-kata yang diucapkan di rekaman…"></textarea>
+    <div class="actions">
+      <button id="add-voice" class="primary">Tambah Suara</button>
+      <p class="note">Rekaman dikonversi otomatis ke WAV 16kHz mono + normalisasi volume.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RIWAYAT ============ -->
+<section id="tab-riwayat" class="tab-page" hidden>
+<section id="result" hidden>
+  <label class="field-label">Hasil terakhir</label>
+  <div class="player-card">
+    <audio id="player" controls></audio>
+    <div class="player-meta"><span id="result-name"></span><button id="open-folder" class="ghost">Buka folder hasil</button></div>
+  </div>
+</section>
+
+<section>
+  <label class="field-label">Riwayat hasil</label>
+  <ul id="history"></ul>
+  <div id="history-empty" class="empty-state">
+    <strong>Belum ada hasil.</strong>
+    <span>Audio yang kamu generate akan muncul di sini, siap diputar ulang.</span>
+  </div>
+</section>
+</section>
+
+
+  </main>
+</div>
+<script src="normalize.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
