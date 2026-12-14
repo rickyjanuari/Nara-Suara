@@ -39,6 +39,7 @@ fn main() {
             workers::generate,
             workers::generate_segments,
             workers::stop,
+            workers::unload_workers,
             workers::worker_status,
             audio::list_outputs,
             audio::delete_output,

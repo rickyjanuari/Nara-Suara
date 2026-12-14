@@ -560,6 +560,24 @@ pub async fn generate_segments(
 }
 
 #[tauri::command]
+pub fn unload_workers(state: State<AppState>) -> Result<bool, String> {
+    if state.pending.lock().unwrap().is_some() {
+        return Err("Tidak bisa membebaskan RAM saat sedang generate.".into());
+    }
+    let mut unloaded = false;
+    for (ane, slot) in [(false, &state.worker), (true, &state.ane_worker)] {
+        let mut guard = slot.lock().unwrap();
+        if let Some(mut w) = guard.take() {
+            let _ = w.child.kill();
+            let _ = w.child.wait();
+            clear_activity(&state, ane);
+            unloaded = true;
+        }
+    }
+    Ok(unloaded)
+}
+
+#[tauri::command]
 pub fn stop(state: State<AppState>) -> Result<(), String> {
     if let Some(pid) = state.fast_pid.lock().unwrap().take() {
         let _ = Command::new("/bin/kill").arg(pid.to_string()).status();

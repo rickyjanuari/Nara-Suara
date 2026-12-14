@@ -246,6 +246,43 @@ document.querySelectorAll(".mode").forEach((btn) => {
 });
 
 let lastPlayedPath = null;
+async function drawWaveformFromBase64(b64) {
+  const canvas = $("waveform");
+  if (!canvas) return;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ac.decodeAudioData(bytes.buffer);
+    const data = buf.getChannelData(0);
+    ac.close();
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 600;
+    const h = 44;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const bars = Math.max(40, Math.floor(w / 4));
+    const step = Math.max(1, Math.floor(data.length / bars));
+    ctx.fillStyle = "#d99b38";
+    for (let i = 0; i < bars; i++) {
+      let peak = 0;
+      const start = i * step;
+      for (let j = 0; j < step && start + j < data.length; j++) {
+        const v = Math.abs(data[start + j]);
+        if (v > peak) peak = v;
+      }
+      const bh = Math.max(2, peak * (h - 8));
+      ctx.fillRect(i * 4 + 1, (h - bh) / 2, 2.5, bh);
+    }
+  } catch { /* ignore waveform decode errors */ }
+}
+
 async function playPath(path, name, playerId = "player", wrapId = "result", nameId = "result-name") {
   if (playerId === "player") lastPlayedPath = path;
   const b64 = await invoke("read_audio_base64", { path });
@@ -253,6 +290,7 @@ async function playPath(path, name, playerId = "player", wrapId = "result", name
   player.src = `data:audio/wav;base64,${b64}`;
   $(wrapId).hidden = false;
   $(nameId).textContent = name || path.split("/").pop();
+  if (playerId === "player") drawWaveformFromBase64(b64);
   player.play();
 }
 
@@ -501,6 +539,8 @@ async function refreshWorkerStatus() {
     }
     $("worker-status-text").textContent = text;
     $("worker-dot").className = "dot " + cls;
+    const anyRunning = Boolean((st.ane && st.ane.running) || (st.pytorch && st.pytorch.running));
+    $("unload-ram").hidden = !anyRunning || Boolean(st.busy);
   } catch (_) { /* backend lama / belum siap */ }
 }
 refreshWorkerStatus();
@@ -1128,6 +1168,61 @@ $("reset-quality").addEventListener("click", async () => {
   $("chunk-pause").value = 0.25;
   updateQualityLabels();
   $("save-quality").click();
+});
+
+// ---------------- Bebaskan RAM, Waveform Seek, Auto-Save, Shortcuts ----------------
+$("unload-ram").addEventListener("click", async () => {
+  try {
+    const freed = await invoke("unload_workers");
+    setStatus(freed ? "Worker dimatikan — RAM dibebaskan." : "Tidak ada worker yang aktif.");
+    refreshWorkerStatus();
+  } catch (err) {
+    setStatus(String(err));
+  }
+});
+
+$("waveform").addEventListener("click", (e) => {
+  const player = $("player");
+  if (!player.duration || !isFinite(player.duration)) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  player.currentTime = ratio * player.duration;
+});
+
+// Auto-save draft text & script
+const savedText = localStorage.getItem("narasuara-draft-text");
+if (savedText && !textEl.value) { textEl.value = savedText; updateCount(); }
+textEl.addEventListener("input", () => localStorage.setItem("narasuara-draft-text", textEl.value));
+
+const savedScript = localStorage.getItem("narasuara-draft-script");
+if (savedScript && !$("script").value) { $("script").value = savedScript; }
+$("script").addEventListener("input", () => localStorage.setItem("narasuara-draft-script", $("script").value));
+
+// Keyboard shortcuts: Cmd+1..7, Space (play/pause), Esc (stop)
+const TAB_ORDER = ["biasa", "naskah", "antrean", "riwayat", "suara", "kamus", "pengaturan"];
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key >= "1" && e.key <= "7") {
+    const tab = TAB_ORDER[parseInt(e.key, 10) - 1];
+    if (tab) {
+      e.preventDefault();
+      document.querySelector(`.tab[data-tab="${tab}"]`)?.click();
+    }
+    return;
+  }
+  if (e.key === "Escape" && generating) {
+    e.preventDefault();
+    if (!$("stop").hidden) $("stop").click();
+    else if (!$("stop-scenes").hidden) $("stop-scenes").click();
+    return;
+  }
+  const tag = document.activeElement?.tagName;
+  if (e.code === "Space" && !["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(tag)) {
+    const player = $("player");
+    if (player.src && !$("result").hidden) {
+      e.preventDefault();
+      if (player.paused) player.play(); else player.pause();
+    }
+  }
 });
 
 // ---------------- Init fitur ----------------

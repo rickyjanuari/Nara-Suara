@@ -71,6 +71,7 @@
         <span class="dot" id="worker-dot"></span>
         <span id="worker-status-text">Memeriksa worker…</span>
       </div>
+      <button id="unload-ram" class="ghost full-btn" hidden title="Matikan worker idle untuk langsung mengosongkan RAM">Bebaskan RAM</button>
       <p class="version">v0.3.0 · <span data-i18n="local_note">lokal, tanpa internet</span></p>
     </div>
   </aside>
@@ -386,6 +387,7 @@
           <span id="result-name"></span>
           <button id="open-folder" class="ghost">Buka folder hasil</button>
         </div>
+        <canvas id="waveform" class="waveform" height="44" title="Klik untuk lompat ke posisi audio"></canvas>
         <audio id="player" controls></audio>
         <div class="divider"></div>
         <div class="file-row">
