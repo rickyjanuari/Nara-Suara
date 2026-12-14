@@ -65,3 +65,15 @@ test("applyDictionary replaces whole words case-insensitively", () => {
     "yu-ai di voks si pi em sangat cepat."
   );
 });
+
+const { parseCsv } = require("../src/normalize.js");
+test("parseCsv handles quoted commas, newlines, escaped quotes", () => {
+  const { jobs, errors } = parseCsv(
+    'judul,teks,suara,gaya\n"Halo, dunia","Baris satu\nbaris ""dua""",ricky,ceria\nKosong,,,');
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].judul, "Halo, dunia");
+  assert.equal(jobs[0].teks, 'Baris satu\nbaris "dua"');
+  assert.equal(jobs[0].suara, "ricky");
+  assert.equal(errors.length, 1);
+  assert.equal(parseCsv("judul,suara\nA,ricky").jobs.length, 0);
+});

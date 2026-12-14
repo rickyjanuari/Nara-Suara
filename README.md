@@ -79,6 +79,37 @@ per-scene + subtitle SRT.
 - **LoRA fine-tuning kit** (`lora/`) — siapkan dataset dari rekamanmu,
   latih adapter LoRA VoxCPM2 (notebook Colab + panduan di folder `lora/`),
   worker PyTorch memuatnya otomatis dari folder `lora/` di folder data.
+- **Karaoke per kata** — timestamp tiap kata (mlx-whisper) jadi
+  `karaoke.ass` (highlight `\k`, gaya Shorts 1080×1920, maks 4 kata/baris)
+  + `karaoke-words.srt`, dari hasil Naskah atau Riwayat.
+- **Tag akting** di teks: `[jeda 0,5]`/`[pause 0.5]` hening persis;
+  `[bisik]` `[tekanan]` `[cepat]` `[lambat]` `[ceria]` `[serius]` gaya
+  potongan berikutnya, `[normal]` reset. Tag tidak dibaca & tidak masuk SRT.
+- **Timeline export** — `timeline.fcpxml` (klip per scene + marker, untuk
+  DaVinci/Premiere) + `markers.csv` dari folder naskah.
+- **Preset loudness** — YouTube/TikTok −14 LUFS, Podcast −16, Broadcast
+  −23 (true peak −1 dBTP), di samping export MP3/WAV biasa. Export membawa
+  metadata komentar asal-usul.
+- **CLI + watch folder** — `~/voxcpm-ricky/bin/narasuara`
+  (`health|voices|generate|naskah`, bicara ke API lokal; aktifkan API dulu,
+  token dibaca otomatis dari settings). Watch folder (Pengaturan): lempar
+  `.txt` ke `~/voxcpm-ricky/watch`, otomatis jadi naskah, file pindah ke
+  `watch/done`, notifikasi saat selesai.
+- **Batch CSV** — import `judul,teks,suara,gaya` (quoting penuh) ke antrean
+  dengan pratinjau + validasi sebelum masuk.
+- **Proyek per channel + versi naskah** — hasil bisa ditandai proyek,
+  Riwayat difilter per proyek (hasil lama = Tanpa Proyek, file tidak
+  dipindah); tiap generate naskah menyimpan snapshot versi (maks 50) yang
+  bisa dipulihkan.
+- **Catatan izin suara + provenance** — tiap suara mencatat pemilik,
+  catatan izin/tanggal, sumber rekaman; tiap hasil generate menulis
+  `provenance.json` (versi app, engine, slug suara, hash teks — bukan teks
+  utuh). Ini catatan asal-usul, **bukan** watermark audio.
+- **Model Manager** (Pengaturan) — ukuran tiap engine/model + total folder
+  data; hapus komponen opsional dengan konfirmasi (ANE = engine default,
+  konfirmasi ekstra; suara & hasil tidak bisa dihapus dari sini).
+- **Cek update** — bandingkan versi dengan GitHub Releases; slug repo di
+  Pengaturan (kosong selama belum dipublish — tidak ada klaim palsu).
 
 ## Engine
 
@@ -172,6 +203,8 @@ lewat env `NARASUARA_DATA_DIR`):
   worker.py       worker PyTorch         recordings/  rekaman suara dari app
   dictionary.json kamus pengucapan       queue.json   antrean batch
   profiles.json   profil custom          settings.json pengaturan + token API
+  projects.json   proyek + versi naskah  watch/       watch folder (+ done/)
+  bin/narasuara   CLI (API lokal)
 ```
 
 ## Build dari source
@@ -179,7 +212,7 @@ lewat env `NARASUARA_DATA_DIR`):
 ```bash
 export PATH=/opt/homebrew/bin:$HOME/.cargo/bin:$PATH
 npm install
-npx tauri build --bundles app
+npx tauri build --bundles app        # atau --bundles dmg untuk DMG rilis
 cp -R "src-tauri/target/release/bundle/macos/NaraSuara.app" ~/Applications/
 ```
 
@@ -189,7 +222,10 @@ Butuh Node, Rust stable, dan Xcode Command Line Tools. Engine Cepat
 
 ## Troubleshooting
 
-- **Gatekeeper memblokir** — lihat perintah `xattr` di atas.
+- **Gatekeeper memblokir** — app/DMG ditandatangani ad-hoc (belum
+  dinotarisasi Apple karena butuh Apple Developer ID), jadi macOS bisa
+  memperingatkan saat pertama dibuka. Klik kanan → Open, atau perintah
+  `xattr` di bagian Install.
 - **Engine tidak ditemukan** — jalankan `scripts/setup.sh` untuk engine itu,
   pastikan folder data tidak terhapus.
 - **Generate sangat lambat / swap besar** — pastikan tidak ada generate lain

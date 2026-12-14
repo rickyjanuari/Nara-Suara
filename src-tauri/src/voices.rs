@@ -50,6 +50,10 @@ pub struct VoiceItem {
     pub transcript: Option<String>,
     pub duration_s: Option<f64>,
     pub is_default: bool,
+    pub owner: Option<String>,
+    pub consent_note: Option<String>,
+    pub consent_date: Option<String>,
+    pub source: Option<String>,
 }
 
 #[tauri::command]
@@ -74,6 +78,10 @@ pub fn list_voices() -> Vec<VoiceItem> {
                     .filter(|t| !t.trim().is_empty()).map(|t| t.to_string()),
                 duration_s: meta.get("duration_s").and_then(|v| v.as_f64()),
                 is_default: meta.get("default").and_then(|v| v.as_bool()).unwrap_or(false),
+                owner: meta.get("owner").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                consent_note: meta.get("consent_note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                consent_date: meta.get("consent_date").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                source: meta.get("source").and_then(|v| v.as_str()).map(|s| s.to_string()),
                 ref_path: ref_path.to_string_lossy().to_string(),
                 slug,
             });
@@ -89,6 +97,9 @@ pub fn add_voice(
     transcript: Option<String>,
     source_path: String,
     denoise: Option<bool>,
+    owner: Option<String>,
+    consent_note: Option<String>,
+    source: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -150,6 +161,10 @@ pub fn add_voice(
         "created": chrono::Local::now().format("%Y-%m-%d").to_string(),
         "duration_s": (duration * 100.0).round() / 100.0,
         "default": false,
+        "owner": owner.filter(|t| !t.trim().is_empty()),
+        "consent_note": consent_note.filter(|t| !t.trim().is_empty()),
+        "consent_date": chrono::Local::now().format("%Y-%m-%d").to_string(),
+        "source": source.filter(|t| !t.trim().is_empty()),
     });
     std::fs::write(dir.join("meta.json"), meta.to_string())
         .map_err(|e| format!("Gagal menyimpan data suara: {e}"))?;
@@ -164,6 +179,9 @@ pub fn update_voice(
     slug: String,
     name: String,
     transcript: Option<String>,
+    owner: Option<String>,
+    consent_note: Option<String>,
+    source: Option<String>,
 ) -> Result<serde_json::Value, String> {
     if slug.contains('/') || slug.contains('\\') || slug.contains("..") {
         return Err("Slug suara tidak valid.".into());
@@ -185,6 +203,16 @@ pub fn update_voice(
         Some(t) => serde_json::json!(t.trim()),
         None => serde_json::Value::Null,
     };
+    for (key, val) in [("owner", owner), ("consent_note", consent_note), ("source", source)] {
+        if let Some(v) = val {
+            meta[key] = if v.trim().is_empty() { serde_json::Value::Null }
+                        else { serde_json::json!(v.trim()) };
+        }
+    }
+    if meta.get("consent_date").is_none() {
+        meta["consent_date"] = serde_json::json!(
+            chrono::Local::now().format("%Y-%m-%d").to_string());
+    }
     let s = serde_json::to_string_pretty(&meta).unwrap_or_default();
     std::fs::write(&meta_path, s).map_err(|e| format!("Gagal menyimpan meta suara: {e}"))?;
     Ok(meta)

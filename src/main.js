@@ -1,6 +1,6 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
-const { normalizeNumbers, parseScenes, applyDictionary } = window.SuaraNormalize;
+const { normalizeNumbers, parseScenes, applyDictionary, parseCsv } = window.SuaraNormalize;
 const { PROFILES, CONTROL_UI, ENGINE_LABEL, DICT_SEED, TEMPLATES } = window.NaraData;
 const { STRINGS } = window.NaraI18n;
 
@@ -165,6 +165,7 @@ function renderVoiceList() {
     const badges = [
       v.is_default ? '<span class="badge gold">Utama</span>' : "",
       v.transcript ? '<span class="badge">Ada transkrip</span>' : '<span class="badge dim">Tanpa transkrip</span>',
+      v.consent_note ? '<span class="badge">Izin tercatat</span>' : '<span class="badge dim">Izin belum dicatat</span>',
     ].join(" ");
     info.innerHTML = `<div class="hist-name"></div>
       <div class="hist-date">${v.duration_s ? v.duration_s.toFixed(1) + " detik · " : ""}${badges}</div>`;
@@ -185,10 +186,16 @@ function renderVoiceList() {
       form.className = "voice-edit-form";
       form.innerHTML = `<input type="text" class="ve-name" placeholder="Nama suara" />
         <textarea class="ve-tr" rows="2" placeholder="Transkrip persis (untuk mode Ultimate)"></textarea>
+        <input type="text" class="ve-owner" placeholder="Pemilik suara" />
+        <input type="text" class="ve-consent" placeholder="Catatan izin (consent)" />
+        <input type="text" class="ve-source" placeholder="Sumber rekaman" />
         <div class="actions"><button type="button" class="primary sm ve-save">Simpan</button>
         <button type="button" class="ghost ve-cancel">Batal</button></div>`;
       form.querySelector(".ve-name").value = v.name;
       form.querySelector(".ve-tr").value = v.transcript || "";
+      form.querySelector(".ve-owner").value = v.owner || "";
+      form.querySelector(".ve-consent").value = v.consent_note || "";
+      form.querySelector(".ve-source").value = v.source || "";
       form.querySelector(".ve-cancel").addEventListener("click", () => form.remove());
       form.querySelector(".ve-save").addEventListener("click", async () => {
         try {
@@ -196,6 +203,9 @@ function renderVoiceList() {
             slug: v.slug,
             name: form.querySelector(".ve-name").value.trim(),
             transcript: form.querySelector(".ve-tr").value.trim() || null,
+            owner: form.querySelector(".ve-owner").value,
+            consentNote: form.querySelector(".ve-consent").value,
+            source: form.querySelector(".ve-source").value,
           });
           setStatus(`Suara "${v.name}" diperbarui.`);
           await refreshVoices();
@@ -242,6 +252,9 @@ $("add-voice").addEventListener("click", async () => {
       transcript: $("new-voice-transcript").value.trim() || null,
       sourcePath: pickedPath,
       denoise: $("voice-denoise")?.checked ?? true,
+      owner: $("new-voice-owner")?.value.trim() || null,
+      consentNote: $("new-voice-consent")?.value.trim() || null,
+      source: $("new-voice-source")?.value.trim() || null,
     });
     setStatus(`Suara "${res.name}" ditambahkan (${res.duration_s.toFixed(1)} detik).` +
       (res.warning ? " " + res.warning : ""));
@@ -487,6 +500,16 @@ $("generate-scenes").addEventListener("click", async () => {
   try {
     const res = await invoke("generate_segments", { segments, mode: naskahMode, engine: engineKey });
     lastNaskahDir = res.out_dir;
+    try {
+      projectsData = await invoke("script_version_save", {
+        text: $("script").value, projectId: $("naskah-project")?.value || null });
+      renderProjectControls();
+      const pid = $("naskah-project")?.value || "";
+      if (pid) {
+        projectsData = await invoke("project_assign",
+          { outputName: res.out_dir.split("/").pop(), projectId: pid });
+      }
+    } catch { /* versi/proyek bersifat tambahan */ }
     lastNaskahMode = naskahMode;
     lastNaskahEngine = engineKey;
     await refreshHistory();
@@ -518,8 +541,17 @@ $("open-naskah-folder").addEventListener("click", () =>
   invoke("open_outputs_folder", { path: lastNaskahDir }));
 
 // ---------------- Riwayat ----------------
+let projectsData = { projects: [], assignments: {}, versions: [] };
 async function refreshHistory() {
-  const items = await invoke("list_outputs");
+  projectsData = (await invoke("store_get", { name: "projects" })) || projectsData;
+  if (!projectsData.projects) projectsData = { projects: [], assignments: {}, versions: [] };
+  const filterVal = $("history-project-filter")?.value || "";
+  let items = await invoke("list_outputs");
+  if (filterVal === "__none__") {
+    items = items.filter((it) => !projectsData.assignments[it.name]);
+  } else if (filterVal) {
+    items = items.filter((it) => projectsData.assignments[it.name] === filterVal);
+  }
   const ul = $("history");
   ul.innerHTML = "";
   $("history-empty").hidden = items.length > 0;
@@ -547,6 +579,43 @@ async function refreshHistory() {
     expLufs.title = "Export WAV ternormalisasi -16 LUFS";
     expLufs.addEventListener("click", () => exportAudio(it.path, "wav", true));
     li.append(expMp3, expLufs);
+    const karaoke = document.createElement("button");
+    karaoke.className = "ghost"; karaoke.textContent = "Karaoke";
+    karaoke.title = "Buat karaoke.ass + karaoke-words.srt (timestamp per kata)";
+    karaoke.addEventListener("click", async () => {
+      setStatus("Membuat karaoke per kata (mlx-whisper)…");
+      try {
+        const r = await invoke("karaoke_export", { path: it.path, wordsPerLine: 4 });
+        setStatus(`Karaoke selesai: ${r.words} kata → karaoke.ass + karaoke-words.srt`);
+      } catch (err) { setStatus(String(err)); }
+    });
+    li.append(karaoke);
+    if (it.dir) {
+      const tl = document.createElement("button");
+      tl.className = "ghost"; tl.textContent = "Timeline";
+      tl.title = "Export timeline.fcpxml + markers.csv";
+      tl.addEventListener("click", async () => {
+        try {
+          const r = await invoke("timeline_export", { dir: it.dir });
+          setStatus(`Timeline selesai: ${r.scenes} scene → timeline.fcpxml + markers.csv`);
+        } catch (err) { setStatus(String(err)); }
+      });
+      li.append(tl);
+    }
+    const projSel = document.createElement("select");
+    projSel.title = "Proyek/channel hasil ini";
+    projSel.innerHTML = '<option value="">Tanpa Proyek</option>' +
+      projectsData.projects.map((pr) => `<option value="${pr.id}"></option>`).join("");
+    [...projSel.options].forEach((o, i) => {
+      if (i > 0) o.textContent = projectsData.projects[i - 1].name;
+    });
+    projSel.value = projectsData.assignments[it.name] || "";
+    projSel.addEventListener("change", async () => {
+      projectsData = await invoke("project_assign",
+        { outputName: it.name, projectId: projSel.value });
+      setStatus("Proyek hasil diperbarui.");
+    });
+    li.append(projSel);
     const open = document.createElement("button");
     open.className = "ghost";
     open.textContent = it.dir ? "Folder" : "Finder";
@@ -777,11 +846,11 @@ $("import-script").addEventListener("click", async () => {
   } catch (err) { setStatus(String(err)); }
 });
 
-async function exportAudio(path, format, loudnorm) {
+async function exportAudio(path, format, loudnorm, preset = null) {
   if (!path) { setStatus(lang === "en" ? "Generate something first." : "Generate dulu hasilnya."); return; }
   setStatus(lang === "en" ? "Exporting…" : "Mengexport…");
   try {
-    const res = await invoke("export_audio", { path, format, loudnorm });
+    const res = await invoke("export_audio", { path, format, loudnorm, preset });
     setStatus(`Export selesai: ${res.out.split("/").pop()} (${res.duration_s.toFixed(1)} dtk)`);
     await refreshHistory();
   } catch (err) { setStatus(String(err)); }
@@ -1281,7 +1350,7 @@ $("backup-export").addEventListener("click", async () => {
     invoke("store_get", { name: "dictionary" }),
     invoke("store_get", { name: "profiles" }),
   ]);
-  const bundle = { version: "0.5.0", exported_at: new Date().toISOString(), settings, dictionary: dict, profiles };
+  const bundle = { version: "0.6.0", exported_at: new Date().toISOString(), settings, dictionary: dict, profiles };
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1698,3 +1767,176 @@ loadQualitySettings();
 loadAiCliSettings();
 loadQueue();
 refreshApiStatus();
+
+// ---------------- v0.6.0: proyek, versi, CSV, watch, model, update ----------------
+function renderProjectControls() {
+  const opts = '<option value="">Tanpa Proyek</option>' +
+    projectsData.projects.map((pr) => `<option value="${pr.id}"></option>`).join("");
+  for (const id of ["naskah-project", "history-project-filter"]) {
+    const sel = $(id);
+    if (!sel) continue;
+    const cur = sel.value;
+    sel.innerHTML = id === "history-project-filter"
+      ? '<option value="">Semua Proyek</option><option value="__none__">Tanpa Proyek</option>' +
+        projectsData.projects.map((pr) => `<option value="${pr.id}"></option>`).join("")
+      : opts;
+    [...sel.options].forEach((o) => {
+      const pr = projectsData.projects.find((x) => x.id === o.value);
+      if (pr) o.textContent = pr.name;
+    });
+    sel.value = cur;
+  }
+  const vsel = $("script-versions");
+  if (vsel) {
+    vsel.innerHTML = '<option value="">Versi naskah…</option>' +
+      [...projectsData.versions].reverse().map((v) =>
+        `<option value="${v.id}"></option>`).join("");
+    [...vsel.options].forEach((o) => {
+      const v = projectsData.versions.find((x) => x.id === o.value);
+      if (v) o.textContent = `${v.at} · ${v.text.slice(0, 40)}…`;
+    });
+  }
+}
+async function loadProjects() {
+  projectsData = (await invoke("store_get", { name: "projects" })) || projectsData;
+  if (!projectsData.projects) projectsData = { projects: [], assignments: {}, versions: [] };
+  renderProjectControls();
+}
+$("project-new")?.addEventListener("click", async () => {
+  const name = prompt(lang === "en" ? "Project/channel name:" : "Nama proyek/channel:");
+  if (!name?.trim()) return;
+  projectsData = await invoke("project_create", { name: name.trim() });
+  renderProjectControls();
+  const pr = projectsData.projects[projectsData.projects.length - 1];
+  if (pr) $("naskah-project").value = pr.id;
+  setStatus(`Proyek "${name.trim()}" dibuat.`);
+});
+$("script-version-restore")?.addEventListener("click", () => {
+  const v = projectsData.versions.find((x) => x.id === $("script-versions").value);
+  if (!v) { setStatus("Pilih versi naskah dulu."); return; }
+  $("script").value = v.text;
+  localStorage.setItem("narasuara-draft-script", v.text);
+  setStatus(`Versi ${v.at} dipulihkan. Klik "Bagi per Scene" untuk lanjut.`);
+});
+$("history-project-filter")?.addEventListener("change", refreshHistory);
+
+// Batch CSV -> antrean
+$("queue-import-csv")?.addEventListener("click", async () => {
+  const path = await invoke("pick_file", { kind: "csv" });
+  if (!path) return;
+  try {
+    const text = await invoke("read_text_file", { path });
+    const { jobs, errors } = parseCsv(text);
+    if (!jobs.length) {
+      $("csv-status").textContent = errors.join(" ") || "Tidak ada job valid.";
+      return;
+    }
+    const unknown = jobs.filter((j) => j.suara && !voiceBySlug(j.suara));
+    const preview = jobs.slice(0, 5)
+      .map((j) => `• ${j.judul} (${j.teks.length} kar${j.suara ? ", " + j.suara : ""})`)
+      .join("\n");
+    const warn = [
+      errors.length ? `\nPeringatan:\n${errors.join("\n")}` : "",
+      unknown.length ? `\nSuara tidak dikenal (pakai utama): ${unknown.map((j) => j.suara).join(", ")}` : "",
+    ].join("");
+    if (!confirm(`Import ${jobs.length} job ke antrean?\n\n${preview}${jobs.length > 5 ? "\n…" : ""}${warn}`)) return;
+    for (const j of jobs) {
+      const voice = voiceBySlug(j.suara) || voices.find((v) => v.is_default) || voices[0];
+      await addToQueue({
+        kind: "teks", title: j.judul,
+        text: applyDictionary(j.teks, dictionary),
+        control: j.gaya || "", refPath: voice?.ref_path || null,
+        promptText: null, mode: "clone", engine: engineKey,
+      });
+    }
+    $("csv-status").textContent = `${jobs.length} job masuk antrean.`;
+  } catch (err) { setStatus(String(err)); }
+});
+
+// Karaoke / timeline / preset dari hasil naskah
+$("karaoke-naskah")?.addEventListener("click", async () => {
+  if (!lastNaskahDir) { setStatus("Generate naskah dulu."); return; }
+  setStatus("Membuat karaoke per kata (mlx-whisper)…");
+  try {
+    const r = await invoke("karaoke_export",
+      { path: `${lastNaskahDir}/full.wav`, wordsPerLine: 4 });
+    setStatus(`Karaoke selesai: ${r.words} kata → karaoke.ass + karaoke-words.srt`);
+  } catch (err) { setStatus(String(err)); }
+});
+$("timeline-naskah")?.addEventListener("click", async () => {
+  if (!lastNaskahDir) { setStatus("Generate naskah dulu."); return; }
+  try {
+    const r = await invoke("timeline_export", { dir: lastNaskahDir });
+    setStatus(`Timeline selesai: ${r.scenes} scene → timeline.fcpxml + markers.csv`);
+  } catch (err) { setStatus(String(err)); }
+});
+$("export-naskah-preset")?.addEventListener("click", () =>
+  exportAudio(lastNaskahDir ? `${lastNaskahDir}/full.wav` : null, "wav", false,
+    $("loudness-preset").value));
+
+// Pengaturan: watch folder, model manager, update checker
+async function loadV06Settings() {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  if ($("watch-enabled")) $("watch-enabled").checked = !!s.watch_enabled;
+  if ($("watch-dir")) $("watch-dir").value = s.watch_dir || "";
+  if ($("update-repo")) $("update-repo").value = s.update_repo || "";
+}
+$("watch-save")?.addEventListener("click", async () => {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  s.watch_enabled = $("watch-enabled").checked;
+  s.watch_dir = $("watch-dir").value.trim();
+  await invoke("store_save", { name: "settings", data: s });
+  $("watch-status").textContent = s.watch_enabled
+    ? "Watch folder aktif." : "Watch folder nonaktif.";
+});
+const fmtBytes = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + " GB"
+  : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1024) + " KB";
+async function refreshModels() {
+  const info = await invoke("model_manager_info");
+  const wrap = $("model-list");
+  wrap.innerHTML = "";
+  for (const it of info.items) {
+    const row = document.createElement("div");
+    row.className = "file-row";
+    const label = document.createElement("span");
+    label.style.flex = "1";
+    label.textContent = `${it.label} — ${it.exists ? fmtBytes(it.size_bytes) : "tidak ada"}`;
+    row.appendChild(label);
+    if (it.deletable && it.exists) {
+      const del = document.createElement("button");
+      del.className = "ghost danger-text"; del.textContent = "Hapus";
+      del.addEventListener("click", async () => {
+        if (!confirm(`Hapus ${it.label} (${fmtBytes(it.size_bytes)})?\n${it.path}`)) return;
+        try {
+          await invoke("delete_component", { id: it.id, force: false });
+        } catch (err) {
+          if (!confirm(String(err) + "\n\nTetap hapus?")) return;
+          await invoke("delete_component", { id: it.id, force: true });
+        }
+        setStatus(`${it.label} dihapus.`);
+        refreshModels();
+      });
+      row.appendChild(del);
+    }
+    wrap.appendChild(row);
+  }
+  $("model-total").textContent =
+    `Folder data: ${info.data_dir} · total ${fmtBytes(info.data_dir_bytes)}`;
+}
+$("model-refresh")?.addEventListener("click", refreshModels);
+$("update-check")?.addEventListener("click", async () => {
+  const repo = $("update-repo").value.trim();
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  s.update_repo = repo;
+  await invoke("store_save", { name: "settings", data: s });
+  $("update-status").textContent = "Mengecek…";
+  try {
+    const r = await invoke("check_update", { repo });
+    $("update-status").textContent = !r.configured ? r.message
+      : r.update_available ? `Update tersedia: ${r.latest} (sekarang v${r.current}) ${r.url}`
+      : `Sudah versi terbaru (v${r.current}).`;
+  } catch (err) { $("update-status").textContent = String(err); }
+});
+loadProjects();
+loadV06Settings();
+refreshModels().catch(() => {});

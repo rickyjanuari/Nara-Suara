@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# narasuara-worker-version: 0.5.0
+# narasuara-worker-version: 0.6.0
 """Persistent VoxCPM2 ANE worker for the NaraSuara desktop app.
 
 Same JSON-lines protocol as worker.py (PyTorch), but inference runs on the

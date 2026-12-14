@@ -27,7 +27,10 @@ echo "NaraSuara setup — engine: $ENGINE, data dir: $DATA_DIR"
 [ "$(uname -m)" = "arm64" ] || { echo "NaraSuara membutuhkan Apple Silicon (arm64)."; exit 1; }
 [ -n "$PYTHON_BIN" ] || { echo "Python 3.12 tidak ditemukan. Install: brew install python@3.12"; exit 1; }
 
-run mkdir -p "$DATA_DIR/voices" "$DATA_DIR/outputs" "$DATA_DIR/bin"
+run mkdir -p "$DATA_DIR/voices" "$DATA_DIR/outputs" "$DATA_DIR/bin" "$DATA_DIR/watch/done"
+# CLI narasuara (bicara ke API lokal app). Tambahkan $DATA_DIR/bin ke PATH.
+run cp "$REPO_DIR/scripts/narasuara_cli.py" "$DATA_DIR/bin/narasuara"
+run chmod +x "$DATA_DIR/bin/narasuara"
 # Worker membawa stempel versi (komentar narasuara-worker-version di baris
 # atas). Bila worker terpasang berbeda dari versi repo (lebih lama atau
 # hasil edit manual), backup dulu ke .bak-<timestamp> lalu timpa dengan

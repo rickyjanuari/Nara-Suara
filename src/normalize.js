@@ -238,7 +238,52 @@
     return out;
   }
 
-  const api = { normalizeNumbers, parseScenes, idWords, enWords, applyDictionary };
+
+  // Batch CSV: header judul,teks,suara,gaya (suara/gaya opsional).
+  // Mendukung quoting RFC4180: koma & newline di dalam "...", "" = kutip.
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    const src = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (src[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += c;
+      } else if (c === '"') inQuotes = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && src[i + 1] === "\n") i++;
+        row.push(field); field = "";
+        if (row.some((f) => f.trim() !== "")) rows.push(row);
+        row = [];
+      } else field += c;
+    }
+    row.push(field);
+    if (row.some((f) => f.trim() !== "")) rows.push(row);
+    if (!rows.length) return { jobs: [], errors: ["CSV kosong."] };
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = (name) => header.indexOf(name);
+    const iJudul = idx("judul"), iTeks = idx("teks"),
+          iSuara = idx("suara"), iGaya = idx("gaya");
+    if (iTeks < 0) return { jobs: [], errors: ["Kolom 'teks' wajib ada di header CSV."] };
+    const jobs = [], errors = [];
+    rows.slice(1).forEach((r, n) => {
+      const teks = (r[iTeks] || "").trim();
+      if (!teks) { errors.push(`Baris ${n + 2}: teks kosong, dilewati.`); return; }
+      jobs.push({
+        judul: (iJudul >= 0 && r[iJudul].trim()) || `Batch ${n + 1}`,
+        teks,
+        suara: iSuara >= 0 ? r[iSuara].trim() : "",
+        gaya: iGaya >= 0 ? r[iGaya].trim() : "",
+      });
+    });
+    return { jobs, errors };
+  }
+
+  const api = { normalizeNumbers, parseScenes, idWords, enWords, applyDictionary, parseCsv };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.SuaraNormalize = api;
 })(typeof window !== "undefined" ? window : globalThis);

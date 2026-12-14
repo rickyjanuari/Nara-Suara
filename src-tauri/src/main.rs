@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
+mod features;
 mod audio;
 mod paths;
 mod storage;
@@ -21,6 +22,7 @@ fn main() {
             {
                 let _ = api::start_api_server(app.handle());
             }
+            features::start_watch_thread(app.handle().clone());
             let secs = app.state::<workers::AppState>().idle_unload_secs;
             if secs > 0 {
                 let handle = app.handle().clone();
@@ -66,7 +68,16 @@ fn main() {
             voices::stop_recording,
             voices::transcribe_audio,
             api::api_status,
-            api::api_set_enabled
+            api::api_set_enabled,
+            features::karaoke_export,
+            features::timeline_export,
+            features::project_create,
+            features::project_delete,
+            features::project_assign,
+            features::script_version_save,
+            features::model_manager_info,
+            features::delete_component,
+            features::check_update
         ])
         .run(tauri::generate_context!())
         .expect("error saat menjalankan NaraSuara");

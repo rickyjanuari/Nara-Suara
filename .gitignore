@@ -33,3 +33,6 @@ recordings/
 *.safetensors
 *.ckpt
 *.pt
+
+projects.json
+watch/

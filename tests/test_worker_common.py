@@ -76,3 +76,17 @@ class TestWorkerCommon(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestActingTags(unittest.TestCase):
+    def test_parse_pause_and_style(self):
+        parts = wc.parse_acting_tags("Halo [jeda 0,5] dunia [bisik] rahasia [normal] biasa")
+        self.assertEqual(parts[1], ("pause", 0.5))
+        self.assertEqual(parts[3][1], "rahasia")
+        self.assertIn("berbisik", parts[3][2])
+        self.assertIsNone(parts[4][2])
+
+    def test_strip_keeps_scene_marker(self):
+        self.assertEqual(wc.strip_acting_tags("[Hook] Halo [tekanan] dunia"),
+                         "[Hook] Halo dunia")
+        self.assertTrue(wc.has_acting_tags("[pause 0.25] Hai"))
+        self.assertFalse(wc.has_acting_tags("Hai biasa"))

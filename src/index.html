@@ -76,7 +76,7 @@
         <span id="worker-status-text">Memeriksa worker…</span>
       </div>
       <button id="unload-ram" class="ghost full-btn" hidden title="Matikan worker idle untuk langsung mengosongkan RAM">Bebaskan RAM</button>
-      <p class="version">v0.5.0 · <span data-i18n="local_note">clone suara lokal; AI Poles Teks opsional cloud/lokal</span></p>
+      <p class="version">v0.6.0 · <span data-i18n="local_note">clone suara lokal; AI Poles Teks opsional cloud/lokal</span></p>
     </div>
   </aside>
 
@@ -171,7 +171,15 @@
           </div>
         </div>
         <label class="sr-only" for="script">Naskah video</label>
-        <textarea id="script" rows="8" placeholder="Tempel naskah lengkap di sini. Pisahkan scene dengan baris kosong. Boleh pakai penanda [Hook], [Isi], [Hitungan], [Penutup] di awal scene."></textarea>
+        <div class="file-row">
+            <label class="mini-label inline" data-i18n="project_label">Proyek/Channel</label>
+            <select id="naskah-project"><option value="">Tanpa Proyek</option></select>
+            <button id="project-new" class="ghost">+ Proyek</button>
+            <select id="script-versions" title="Versi naskah tersimpan"><option value="">Versi naskah…</option></select>
+            <button id="script-version-restore" class="ghost">Pulihkan Versi</button>
+          </div>
+          <p class="note" data-i18n="acting_hint">Tag akting di teks: [jeda 0,5] hening persis · [bisik] [tekanan] [cepat] [lambat] [ceria] [serius] gaya potongan berikutnya · [normal] reset. Tag tidak ikut dibaca/subtitle.</p>
+          <textarea id="script" rows="8" placeholder="Tempel naskah lengkap di sini. Pisahkan scene dengan baris kosong. Boleh pakai penanda [Hook], [Isi], [Hitungan], [Penutup] di awal scene."></textarea>
         <div class="composer-foot">
           <label class="check"><input type="checkbox" id="normalize" checked /> Normalisasi angka (Rp5.000 → lima ribu rupiah)</label>
           <button id="split" class="primary sm" data-i18n="split_scenes">Bagi per Scene</button>
@@ -213,6 +221,15 @@
           <div class="actions">
             <button id="export-naskah-mp3" class="ghost">Export MP3</button>
             <button id="export-naskah-lufs" class="ghost">Export WAV −16 LUFS</button>
+            <select id="loudness-preset" title="Preset loudness platform">
+              <option value="podcast">Podcast −16 LUFS</option>
+              <option value="youtube">YouTube −14 LUFS</option>
+              <option value="tiktok">TikTok −14 LUFS</option>
+              <option value="broadcast">Broadcast −23 LUFS</option>
+            </select>
+            <button id="export-naskah-preset" class="ghost">Export Preset</button>
+            <button id="karaoke-naskah" class="ghost">Karaoke ASS</button>
+            <button id="timeline-naskah" class="ghost">Timeline FCPXML</button>
           </div>
           <div class="divider"></div>
           <label class="mini-label" data-i18n="music_label">Musik latar (ducking otomatis saat narasi bicara)</label>
@@ -313,6 +330,14 @@
           <label class="mini-label" for="new-voice-transcript">Transkrip persis rekaman (opsional, untuk mode Ultimate)</label>
           <textarea id="new-voice-transcript" rows="2" placeholder="Tulis persis kata-kata yang diucapkan di rekaman…"></textarea>
           <div class="file-row">
+            <div class="row-2">
+              <div><label class="mini-label" data-i18n="voice_owner">Pemilik suara</label>
+              <input id="new-voice-owner" type="text" placeholder="mis. Ricky Januari" /></div>
+              <div><label class="mini-label" data-i18n="voice_source">Sumber rekaman</label>
+              <input id="new-voice-source" type="text" placeholder="mis. rekaman sendiri / kiriman pemilik" /></div>
+            </div>
+            <label class="mini-label" data-i18n="voice_consent">Catatan izin (consent)</label>
+            <input id="new-voice-consent" type="text" placeholder="mis. Izin tertulis pemilik, 14 Des 2026, untuk narasi channel sendiri" />
             <label class="check"><input type="checkbox" id="voice-denoise" /> Bersihkan noise latar (aktifkan hanya jika ruangan berisik)</label>
           </div>
           <div class="actions">
@@ -328,7 +353,10 @@
     <section id="tab-riwayat" class="tab-page" hidden>
       <section class="section-block">
         <label class="field-label">Riwayat hasil</label>
-        <input id="history-search" type="text" placeholder="Cari file riwayat…" />
+        <div class="file-row">
+          <input id="history-search" type="text" placeholder="Cari file riwayat…" style="flex:1" />
+          <select id="history-project-filter" title="Filter proyek"><option value="">Semua Proyek</option><option value="__none__">Tanpa Proyek</option></select>
+        </div>
         <ul id="history"></ul>
         <div id="history-empty" class="empty-state">
           <strong>Belum ada hasil</strong>
@@ -339,6 +367,7 @@
 
     <!-- ============ ANTREAN ============ -->
     <section id="tab-antrean" class="tab-page" hidden>
+      <p class="note">Batch CSV: kolom judul,teks,suara,gaya (suara = slug di Kelola Suara; gaya opsional). Pratinjau &amp; validasi ditampilkan sebelum masuk antrean.</p>
       <p class="note" data-i18n="queue_note">Job diproses berurutan satu per satu. Antrean tersimpan dan dilanjutkan otomatis setelah app dibuka lagi.</p>
       <ul id="queue-list"></ul>
       <div id="queue-empty" class="empty-state">
@@ -347,6 +376,8 @@
       </div>
       <div class="actions">
         <button id="queue-clear-done" class="ghost big" data-i18n="queue_clear">Bersihkan yang selesai</button>
+        <button id="queue-import-csv" class="ghost big">Import Batch CSV</button>
+        <span id="csv-status" class="note"></span>
       </div>
     </section>
 
@@ -468,6 +499,43 @@
             <button id="backup-export" class="primary sm">Export Backup (.json)</button>
             <button id="backup-import" class="ghost big">Import Backup (.json)</button>
             <span id="backup-status" class="note"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <label class="field-label" data-i18n="settings_watch">Watch Folder + CLI</label>
+        <div class="player-card">
+          <p class="note" data-i18n="watch_note">Lempar file .txt ke folder watch: otomatis di-generate jadi naskah (scene dipisah baris kosong, engine ANE, suara utama), file dipindah ke watch/done, notifikasi saat selesai. CLI: <code>~/voxcpm-ricky/bin/narasuara generate --text "Halo"</code> (butuh API lokal aktif; tambah folder bin ke PATH).</p>
+          <div class="file-row">
+            <label class="check"><input type="checkbox" id="watch-enabled" /> Aktifkan watch folder</label>
+            <input id="watch-dir" type="text" placeholder="~/voxcpm-ricky/watch" style="flex:1" />
+            <button id="watch-save" class="primary sm">Simpan</button>
+            <span id="watch-status" class="note"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <label class="field-label" data-i18n="settings_models">Model Manager</label>
+        <div class="player-card">
+          <p class="note" data-i18n="models_note">Ukuran engine/model di Mac ini. Hapus hanya komponen opsional; pustaka suara &amp; hasil tidak bisa dihapus dari sini. Install ulang engine via <code>scripts/setup.sh --engine ane|fast|pytorch</code>.</p>
+          <div id="model-list"></div>
+          <div class="actions">
+            <button id="model-refresh" class="ghost">Muat Ulang Ukuran</button>
+            <span id="model-total" class="note"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <label class="field-label" data-i18n="settings_update">Cek Update</label>
+        <div class="player-card">
+          <p class="note" data-i18n="update_note">Bandingkan versi ini dengan GitHub Releases. Repo belum dipublish, jadi slug masih kosong dan tidak ada klaim update palsu.</p>
+          <div class="file-row">
+            <input id="update-repo" type="text" placeholder="owner/repo (kosong = belum diatur)" style="flex:1" />
+            <button id="update-check" class="primary sm">Cek Update</button>
+            <span id="update-status" class="note"></span>
           </div>
         </div>
       </div>

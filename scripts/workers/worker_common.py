@@ -1,4 +1,4 @@
-# narasuara-worker-version: 0.5.0
+# narasuara-worker-version: 0.6.0
 """Shared utilities for NaraSuara persistent TTS workers (ANE & PyTorch).
 
 Handles JSON-lines IPC, text chunking, SRT formatting, NARASUARA_DATA_DIR
@@ -137,11 +137,83 @@ def apply_edge_fade(wav, sr, fade_ms=10):
     return arr
 
 
+# ---------- Acting tags ----------
+_STYLE_TAGS = {
+    "bisik": "berbisik pelan, intim, dekat mikrofon",
+    "whisper": "berbisik pelan, intim, dekat mikrofon",
+    "tekanan": "penuh tekanan dan penekanan, tegas, berenergi",
+    "emphasis": "penuh tekanan dan penekanan, tegas, berenergi",
+    "cepat": "bicara lebih cepat dan bersemangat",
+    "fast": "bicara lebih cepat dan bersemangat",
+    "lambat": "bicara lebih lambat, tenang, jeda jelas",
+    "slow": "bicara lebih lambat, tenang, jeda jelas",
+    "ceria": "nada ceria dan hangat",
+    "cheerful": "nada ceria dan hangat",
+    "serius": "nada serius dan mantap",
+    "serious": "nada serius dan mantap",
+    "normal": "", "reset": "",
+}
+_TAG_RE = re.compile(r"\[([^\]]+)\]")
+
+def parse_acting_tags(text):
+    """Return list of ("pause", secs) / ("speech", text, style|None)."""
+    parts, style, pos = [], None, 0
+    def push(t):
+        t = re.sub(r"\s+", " ", t).strip()
+        if not t:
+            return
+        if parts and parts[-1][0] == "speech" and parts[-1][2] == style:
+            parts[-1] = ("speech", parts[-1][1] + " " + t, style)
+        else:
+            parts.append(("speech", t, style))
+    for m in _TAG_RE.finditer(text):
+        inner = m.group(1).strip().lower()
+        words = inner.split()
+        head = words[0] if words else ""
+        if head in ("jeda", "pause"):
+            push(text[pos:m.start()])
+            try:
+                secs = float(words[1].replace(",", ".")) if len(words) > 1 else 0.5
+            except ValueError:
+                secs = 0.5
+            parts.append(("pause", max(0.05, min(10.0, secs))))
+            pos = m.end()
+        elif head in _STYLE_TAGS:
+            push(text[pos:m.start()])
+            style = _STYLE_TAGS[head] or None
+            pos = m.end()
+    push(text[pos:])
+    return parts
+
+def strip_acting_tags(text):
+    return " ".join(p[1] for p in parse_acting_tags(text) if p[0] == "speech")
+
+def has_acting_tags(text):
+    parts = parse_acting_tags(text)
+    return len(parts) > 1 or (parts and (parts[0][0] == "pause"
+                                         or parts[0][2] is not None))
+
+
 def gen_audio(model, sr, text, mode, control, ref, prompt_text, gen_chunk,
               engine_suffix="", seed_base=42, scene=None, total_scenes=None,
               cfg_value=2.0, steps=10, pause_s=0.25):
     import numpy as np
 
+    if has_acting_tags(text):
+        parts = []
+        for part in parse_acting_tags(text):
+            if part[0] == "pause":
+                parts.append(np.zeros(int(sr * part[1]), dtype=np.float32))
+            else:
+                ctl = ", ".join(x for x in [control, part[2] or ""] if x)
+                audio, _ = gen_audio(
+                    model, sr, part[1], mode, ctl, ref, prompt_text,
+                    gen_chunk, engine_suffix=engine_suffix,
+                    seed_base=seed_base, scene=scene,
+                    total_scenes=total_scenes, cfg_value=cfg_value,
+                    steps=steps, pause_s=pause_s)
+                parts.append(audio)
+        return np.concatenate(parts), sr
     chunks = split_chunks(text)
     total = len(chunks)
     parts = []
@@ -235,7 +307,7 @@ def handle_segments(req, load_model, get_sr, gen_chunk, engine_suffix="", subtyp
         sf.write(os.path.join(out_dir, fname), audio, sr, **write_kw)
         dur = len(audio) / sr
         scene_infos.append({"file": fname, "duration_s": round(dur, 2)})
-        cues.append((offset, offset + dur, text))
+        cues.append((offset, offset + dur, strip_acting_tags(text)))
         offset += dur + 0.35
         parts.append(audio)
         if idx < len(segments):

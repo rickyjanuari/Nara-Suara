@@ -261,9 +261,20 @@ pub fn handle_api_conn(app: &AppHandle, mut stream: std::net::TcpStream) {
                 app.clone(), app.state::<AppState>(), out_dir, scene_index,
                 segment, mode, Some(engine), scene_texts))
         }
+        ("POST", "/karaoke") => {
+            let path = body.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let wpl = body.get("words_per_line").and_then(|v| v.as_u64())
+                .map(|n| n as usize);
+            tauri::async_runtime::block_on(
+                crate::features::karaoke_export(path, wpl))
+        }
+        ("POST", "/timeline") => {
+            let dir = body.get("dir").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            crate::features::timeline_export(dir)
+        }
         _ => {
             api_respond(&mut stream, 404, &serde_json::json!({
-                "error": "Endpoint tidak dikenal. Tersedia: GET /health, GET /voices, POST /generate, POST /naskah, POST /regenerate.",
+                "error": "Endpoint tidak dikenal. Tersedia: GET /health, GET /voices, POST /generate, POST /naskah, POST /regenerate, POST /karaoke, POST /timeline.",
             }));
             return;
         }

@@ -19,7 +19,7 @@ pub fn pick_audio_file() -> Result<Option<String>, String> {
 
 pub fn store_path(name: &str) -> Result<PathBuf, String> {
     match name {
-        "dictionary" | "profiles" | "queue" | "settings" => {
+        "dictionary" | "profiles" | "queue" | "settings" | "projects" => {
             Ok(base_dir().join(format!("{name}.json")))
         }
         _ => Err("Nama data tidak dikenal.".into()),
@@ -100,6 +100,7 @@ pub fn notify(title: String, msg: String) {
 pub fn pick_file(kind: String) -> Result<Option<String>, String> {
     let prompt = match kind.as_str() {
         "script" => "Pilih file naskah (.txt/.md)",
+        "csv" => "Pilih file CSV batch (judul,teks,suara,gaya)",
         "music" => "Pilih file musik latar (mp3/wav/m4a)",
         "json" => "Pilih file JSON kamus",
         _ => "Pilih file",
@@ -118,7 +119,7 @@ pub fn pick_file(kind: String) -> Result<Option<String>, String> {
 pub fn read_text_file(path: String) -> Result<String, String> {
     let p = PathBuf::from(&path);
     let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
-    if !["txt", "md", "json"].contains(&ext.as_str()) {
+    if !["txt", "md", "json", "csv"].contains(&ext.as_str()) {
         return Err(format!("Format .{ext} tidak didukung. Pakai .txt, .md, atau .json."));
     }
     let meta = std::fs::metadata(&p).map_err(|_| "File tidak ditemukan.".to_string())?;

@@ -228,18 +228,37 @@ pub fn probe_duration(path: &std::path::Path) -> Option<f64> {
 }
 
 
+pub fn loudness_target(preset: &str) -> Option<f64> {
+    match preset {
+        "youtube" | "tiktok" => Some(-14.0),
+        "podcast" => Some(-16.0),
+        "broadcast" => Some(-23.0),
+        _ => None,
+    }
+}
+
 #[tauri::command]
-pub fn export_audio(path: String, format: String, loudnorm: bool) -> Result<serde_json::Value, String> {
+pub fn export_audio(path: String, format: String, loudnorm: bool,
+                    preset: Option<String>) -> Result<serde_json::Value, String> {
     let src = ensure_in_outputs(&path)?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("audio").to_string();
-    let suffix = if loudnorm { "-16lufs" } else { "-export" };
+    let preset_name = preset.as_deref().unwrap_or("");
+    let target = loudness_target(preset_name)
+        .or(if loudnorm { Some(-16.0) } else { None });
+    let suffix = match target {
+        Some(t) => format!("-{}lufs", t.abs() as i64),
+        None => "-export".to_string(),
+    };
     let ext = if format == "mp3" { "mp3" } else { "wav" };
     let dst = src.with_file_name(format!("{stem}{suffix}.{ext}"));
     let mut cmd = Command::new(ffmpeg_bin());
     cmd.args(["-y", "-v", "error", "-i"]).arg(&src);
-    if loudnorm {
-        cmd.args(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]);
+    if let Some(t) = target {
+        cmd.args(["-af", &format!("loudnorm=I={t}:TP=-1:LRA=11")]);
     }
+    cmd.args(["-metadata",
+        &format!("comment=Dibuat dengan NaraSuara v{} (clone suara AI lokal VoxCPM2)",
+                 env!("CARGO_PKG_VERSION"))]);
     if ext == "mp3" {
         cmd.args(["-codec:a", "libmp3lame", "-q:a", "2"]);
     } else {

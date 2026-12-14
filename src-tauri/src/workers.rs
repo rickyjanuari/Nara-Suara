@@ -308,6 +308,34 @@ pub fn gen_fast_audio(
             &ref_owned
         }
     };
+    // Acting tags: [jeda 0,5] = hening persis, [bisik]/[tekanan]/dll =
+    // gaya untuk potongan berikutnya. Tanpa tag = perilaku lama.
+    if crate::features::has_acting_tags(text) {
+        let mut parts: Vec<i16> = Vec::new();
+        let mut sr_out = 48000u32;
+        for part in crate::features::parse_acting_tags(text) {
+            match part {
+                crate::features::ActingPart::Pause(secs) => {
+                    parts.extend(std::iter::repeat(0i16)
+                        .take((sr_out as f64 * secs) as usize));
+                }
+                crate::features::ActingPart::Speech { text: t, style } => {
+                    let ctl = match &style {
+                        Some(s) if !control.is_empty() =>
+                            format!("{control}, {s}"),
+                        Some(s) => s.clone(),
+                        None => control.to_string(),
+                    };
+                    let (samples, sr) = gen_fast_audio(
+                        app, state, &t, mode, &ctl, Some(ref_path), prompt_text,
+                        seed_base, scene)?;
+                    sr_out = sr;
+                    parts.extend(samples);
+                }
+            }
+        }
+        return Ok((parts, sr_out));
+    }
     let chunks = split_chunks(text);
     let total = chunks.len();
     let mut parts: Vec<i16> = Vec::new();
@@ -423,6 +451,8 @@ pub async fn generate_to_file(
         begin_fast(state)?;
         let app2 = app.clone();
         let out2 = out.clone();
+        let prov_text = text.clone();
+        let prov_slug = crate::features::voice_slug_from_ref(ref_path.as_deref());
         let result = tauri::async_runtime::spawn_blocking(move || {
             let st = app2.state::<AppState>();
             let r = gen_fast_audio(&app2, &st, &text, &mode, control.trim(),
@@ -440,13 +470,23 @@ pub async fn generate_to_file(
             r
         }).await.map_err(|e| format!("Proses generate terputus: {e}"))?;
         end_fast(state);
+        if result.is_ok() {
+            crate::features::write_provenance(&out, "fast",
+                &prov_slug, &prov_text, "single");
+        }
         return result;
     }
+    let slug = crate::features::voice_slug_from_ref(ref_path.as_deref());
     let req = serde_json::json!({
-        "id": stamp, "text": text, "mode": mode, "control": control,
+        "id": stamp, "text": text.clone(), "mode": mode, "control": control,
         "out": out.to_string_lossy(), "ref": ref_path, "prompt_text": prompt_text,
     });
-    send_request(app, state, req, engine.as_deref() == Some("ane")).await
+    let eng = engine.clone().unwrap_or_else(|| "pytorch".into());
+    let result = send_request(app, state, req, engine.as_deref() == Some("ane")).await;
+    if result.is_ok() {
+        crate::features::write_provenance(&out, &eng, &slug, &text, "single");
+    }
+    result
 }
 
 #[tauri::command]
@@ -478,6 +518,9 @@ pub async fn segments_to_dir(
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     std::fs::create_dir_all(&out_dir)
         .map_err(|e| format!("Tidak bisa membuat folder naskah: {e}"))?;
+    let prov_text = segments.as_array().map(|a| a.iter()
+        .filter_map(|s| s.get("text").and_then(|t| t.as_str()))
+        .collect::<Vec<_>>().join("\n")).unwrap_or_default();
     if engine.as_deref() == Some("fast") {
         begin_fast(state)?;
         let app2 = app.clone();
@@ -536,13 +579,21 @@ pub async fn segments_to_dir(
             Ok(v)
         }).await.map_err(|e| format!("Proses generate terputus: {e}"))?;
         end_fast(state);
+        if result.is_ok() {
+            crate::features::write_provenance(&out_dir, "fast", "multi", &prov_text, "naskah");
+        }
         return result;
     }
+    let eng = engine.clone().unwrap_or_else(|| "pytorch".into());
     let req = serde_json::json!({
         "id": stamp, "type": "segments", "mode": mode,
         "segments": segments, "out_dir": out_dir.to_string_lossy(),
     });
-    send_request(app, state, req, engine.as_deref() == Some("ane")).await
+    let result = send_request(app, state, req, engine.as_deref() == Some("ane")).await;
+    if result.is_ok() {
+        crate::features::write_provenance(&out_dir, &eng, "multi", &prov_text, "naskah");
+    }
+    result
 }
 
 
@@ -652,7 +703,8 @@ pub async fn regenerate_scene(
             "file": p.file_name().unwrap().to_string_lossy(),
             "duration_s": (dur * 100.0).round() / 100.0,
         }));
-        let cue_text = scene_texts.get(idx).cloned()
+        let cue_text = scene_texts.get(idx)
+            .map(|t| crate::features::strip_acting_tags(t))
             .unwrap_or_else(|| format!("Scene {}", idx + 1));
         cues.push((offset, offset + dur, cue_text));
         offset += dur + 0.35;
