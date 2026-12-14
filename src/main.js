@@ -1333,14 +1333,36 @@ let dialogLines = [];
 function saveDialogDraft() {
   localStorage.setItem("narasuara-draft-dialog", JSON.stringify(dialogLines));
 }
+function populateDialogSpeakers() {
+  const s1 = $("dlg-speaker-1");
+  const s2 = $("dlg-speaker-2");
+  if (!s1 || !s2) return;
+  const prev1 = s1.value;
+  const prev2 = s2.value;
+  s1.innerHTML = "";
+  s2.innerHTML = "";
+  for (const v of voices) {
+    const o1 = document.createElement("option");
+    o1.value = v.slug; o1.textContent = v.name;
+    s1.appendChild(o1);
+    const o2 = document.createElement("option");
+    o2.value = v.slug; o2.textContent = v.name;
+    s2.appendChild(o2);
+  }
+  if (prev1 && voices.some((v) => v.slug === prev1)) s1.value = prev1;
+  else if (voices[0]) s1.value = voices[0].slug;
+  if (prev2 && voices.some((v) => v.slug === prev2)) s2.value = prev2;
+  else if (voices[1]) s2.value = voices[1].slug;
+  else if (voices[0]) s2.value = voices[0].slug;
+}
 function nextDialogVoice() {
-  if (!voices.length) return "";
-  if (voices.length === 1) return voices[0].slug;
+  const v1 = $("dlg-speaker-1")?.value || voices[0]?.slug || "";
+  const v2 = $("dlg-speaker-2")?.value || voices[1]?.slug || v1;
   const last = dialogLines[dialogLines.length - 1]?.voiceSlug;
-  const idx = voices.findIndex((v) => v.slug === last);
-  return voices[(idx + 1) % voices.length].slug;
+  return last === v1 ? v2 : v1;
 }
 function renderDialog() {
+  populateDialogSpeakers();
   const wrap = $("dialog-lines");
   wrap.innerHTML = "";
   $("dialog-empty").hidden = dialogLines.length > 0;
@@ -1403,8 +1425,8 @@ $("dialog-add").addEventListener("click", () => {
 });
 
 $("dialog-example").addEventListener("click", () => {
-  const v1 = voices[0]?.slug || "";
-  const v2 = voices[1]?.slug || v1;
+  const v1 = $("dlg-speaker-1")?.value || voices[0]?.slug || "";
+  const v2 = $("dlg-speaker-2")?.value || voices[1]?.slug || v1;
   dialogLines = [
     { voiceSlug: v1, text: "Eh, kamu tahu nggak kenapa banyak orang gagal mulai usaha?", control: "curious, conversational" },
     { voiceSlug: v2, text: "Karena nggak punya modal besar ya?", control: "casual, questioning" },
