@@ -183,8 +183,10 @@ pub fn read_audio_base64(path: String) -> Result<String, String> {
         .map_err(|_| "File audio tidak ditemukan.".to_string())?;
     let rec_dir = base_dir().join("recordings");
     let rec_canon = rec_dir.canonicalize().unwrap_or(rec_dir);
-    if !p.starts_with(&dir) && !p.starts_with(&rec_canon) {
-        return Err("File di luar folder outputs tidak bisa diputar dari sini.".into());
+    let voices_dir = base_dir().join("voices");
+    let voices_canon = voices_dir.canonicalize().unwrap_or(voices_dir);
+    if !p.starts_with(&dir) && !p.starts_with(&rec_canon) && !p.starts_with(&voices_canon) {
+        return Err("File di luar folder outputs/voices tidak bisa diputar dari sini.".into());
     }
     let bytes = std::fs::read(&p).map_err(|e| format!("Gagal membaca audio: {e}"))?;
     Ok(STANDARD.encode(bytes))

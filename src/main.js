@@ -167,7 +167,12 @@ function renderVoiceList() {
     info.innerHTML = `<div class="hist-name"></div>
       <div class="hist-date">${v.duration_s ? v.duration_s.toFixed(1) + " detik · " : ""}${badges}</div>`;
     info.querySelector(".hist-name").textContent = v.name;
-    li.appendChild(info);
+    const playBtn = document.createElement("button");
+    playBtn.className = "play";
+    playBtn.textContent = "▶";
+    playBtn.title = "Dengar rekaman referensi";
+    playBtn.addEventListener("click", () => playPath(v.ref_path, "Referensi: " + v.name));
+    li.append(playBtn, info);
     const editBtn = document.createElement("button");
     editBtn.className = "ghost";
     editBtn.textContent = "Edit";
@@ -1300,6 +1305,26 @@ $("backup-import").addEventListener("click", async () => {
     $("backup-status").textContent = "Gagal import backup: " + err;
   }
 });
+
+// ---------------- Cek Bacaan (Preview normalisasi + kamus) ----------------
+function refreshNormPreview() {
+  const box = $("norm-preview");
+  if (!box || box.hidden) return;
+  const raw = textEl.value.trim();
+  if (!raw) {
+    box.innerHTML = "<strong>Pratinjau bacaan</strong>Tulis teks dulu di atas.";
+    return;
+  }
+  const finalTxt = normalizeNumbers(applyDictionary(raw, dictionary), profile().lang);
+  box.innerHTML = "<strong>Pratinjau bacaan (setelah kamus &amp; normalisasi angka)</strong><span></span>";
+  box.querySelector("span").textContent = finalTxt;
+}
+$("preview-norm").addEventListener("click", () => {
+  const box = $("norm-preview");
+  box.hidden = !box.hidden;
+  refreshNormPreview();
+});
+textEl.addEventListener("input", refreshNormPreview);
 
 // ---------------- Init fitur ----------------
 applyLang();

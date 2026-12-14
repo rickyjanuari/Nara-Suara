@@ -72,7 +72,7 @@
         <span id="worker-status-text">Memeriksa worker…</span>
       </div>
       <button id="unload-ram" class="ghost full-btn" hidden title="Matikan worker idle untuk langsung mengosongkan RAM">Bebaskan RAM</button>
-      <p class="version">v0.3.0 · <span data-i18n="local_note">lokal, tanpa internet</span></p>
+      <p class="version">v0.4.0 · <span data-i18n="local_note">lokal, tanpa internet</span></p>
     </div>
   </aside>
 
@@ -98,9 +98,13 @@
             <span class="sep">·</span>
             <span id="estimate">perkiraan durasi ±0 detik</span>
           </div>
-          <span class="kbd-hint"><kbd>⌘</kbd><kbd>↵</kbd> Generate</span>
+          <div class="toolbar-right">
+            <button id="preview-norm" type="button" class="ghost" title="Lihat teks setelah kamus & normalisasi angka">Cek Bacaan</button>
+            <span class="kbd-hint"><kbd>⌘</kbd><kbd>↵</kbd> Generate</span>
+          </div>
         </div>
       </div>
+      <div id="norm-preview" class="norm-preview" hidden></div>
 
       <div class="panel-surface controls-grid">
         <div class="field">

@@ -25,13 +25,22 @@ lengkap dengan file per-scene + subtitle SRT.
   (`Rp30.000.000` → "tiga puluh juta rupiah", juga Bahasa Inggris).
   Output: `full.wav` + `scene-01.wav…` + `naskah.srt`.
 - **Profil Channel** — Umum, Mental Dagang, Cerita & Horor, Edukasi,
-  English Narration, masing-masing dengan gaya bawaan + contoh naskah.
-- **Kelola Suara** — pustaka suara lokal; tambah rekaman referensi
-  (mp3/wav/m4a, ideal 10–30 detik) + transkrip opsional untuk mode Ultimate.
-- **Hemat RAM** — worker otomatis dimatikan setelah 10 menit idle
-  (`SUARA_IDLE_UNLOAD_SECS`, default `600`, `0` = nonaktif).
-- Pintasan **⌘+Enter** untuk generate. Status bar menampilkan engine dan
-  keadaan worker.
+  **Basa Sunda**, dan English Narration, masing-masing dengan chip preset
+  gaya sekali klik + contoh naskah.
+- **Mode Dialog Otomatis** — tulis `NamaSuara: teks` di Naskah Video untuk
+  memetakan pembicara otomatis ke Pustaka Suara; output termasuk
+  `naskah.srt` dan `naskah-shorts.srt` (4 kata/caption untuk Shorts/Reels).
+- **Kelola Suara** — pustaka suara lokal; tambah/edit/putar rekaman referensi
+  (mp3/wav/m4a, ideal 10–30 detik) dengan pembersih noise otomatis (`highpass`
+  + `afftdn`) + transkrip opsional untuk mode Ultimate.
+- **Kualitas, Kecepatan & Waveform** — pengaturan CFG, Inference Steps, jeda
+  kalimat, fade-in/out 10 ms antar-chunk, waveform klik-untuk-seek, kecepatan
+  `0.85×–1.25×` + potong hening otomatis, tombol **Tes 1 Kalimat**, dan
+  **Cek Bacaan**.
+- **Hemat RAM & Pintasan** — idle auto-unload 10 menit + tombol **Bebaskan
+  RAM** sekali klik, auto-save draft, drag-and-drop `.txt`/`.md`/audio,
+  backup/restore JSON, pencarian di Riwayat & Kamus, serta shortcut `⌘+1..7`,
+  `⌘+Enter`, `Space`, dan `Esc`.
 - **Generate ulang per scene** — perbaiki satu scene tanpa generate ulang
   semuanya; versi lama tersimpan sebagai `scene-XX.prev.wav`, `full.wav`
   dan SRT dibangun ulang otomatis.
