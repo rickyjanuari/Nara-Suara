@@ -126,12 +126,26 @@ pub fn list_ai_models(provider: String) -> Vec<String> {
             }
             vec!["(belum ada model Ollama)".into()]
         }
-        "agy" => vec![
-            "default".into(),
-            "gemini-2.5-pro".into(),
-            "gemini-2.5-flash".into(),
-            "claude-sonnet-4-5".into(),
-        ],
+        "agy" => {
+            if let Some(bin) = find_cli("agy") {
+                if let Ok(out) = Command::new(bin).arg("models").output() {
+                    if out.status.success() {
+                        let s = String::from_utf8_lossy(&out.stdout);
+                        let models: Vec<String> = s
+                            .lines()
+                            .filter(|l| l.contains('\t'))
+                            .filter_map(|l| l.split('\t').next())
+                            .map(|m| m.trim().to_string())
+                            .filter(|m| !m.is_empty())
+                            .collect();
+                        if !models.is_empty() {
+                            return models;
+                        }
+                    }
+                }
+            }
+            vec!["gemini-4-neon-low".into(), "gemini-4-neon-medium".into()]
+        }
         "gemini" => vec![
             "default".into(),
             "gemini-2.5-pro".into(),
@@ -210,9 +224,8 @@ pub async fn polish_text_cli(
             && !ollama_model.starts_with('(');
         match prov.as_str() {
             "agy" => {
-                cmd.arg("--disable-slash-commands");
-                if use_model { cmd.args(["--model", &ollama_model]); }
-                cmd.args(["-p", &full_prompt]);
+                let agy_model = if use_model { ollama_model.as_str() } else { "gemini-4-neon-low" };
+                cmd.args(["--disable-slash-commands", "--model", agy_model, "-p", &full_prompt]);
             }
             "gemini" => {
                 if use_model { cmd.args(["-m", &ollama_model]); }
