@@ -203,7 +203,8 @@ pub async fn polish_text_cli(
 
     let out = tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = Command::new(&bin);
-        cmd.env("PATH", &path_env);
+        cmd.env("PATH", &path_env)
+            .stdin(std::process::Stdio::null());
         let use_model = !ollama_model.is_empty()
             && ollama_model != "default"
             && !ollama_model.starts_with('(');
@@ -222,7 +223,7 @@ pub async fn polish_text_cli(
                 cmd.args(["-p", &full_prompt]);
             }
             "codex" => {
-                cmd.arg("exec");
+                cmd.args(["exec", "--skip-git-repo-check"]);
                 if use_model { cmd.args(["-m", &ollama_model]); }
                 cmd.arg(&full_prompt);
             }
