@@ -76,7 +76,7 @@
         <span id="worker-status-text">Memeriksa worker…</span>
       </div>
       <button id="unload-ram" class="ghost full-btn" hidden title="Matikan worker idle untuk langsung mengosongkan RAM">Bebaskan RAM</button>
-      <p class="version">v0.4.0 · <span data-i18n="local_note">lokal, tanpa internet</span></p>
+      <p class="version">v0.5.0 · <span data-i18n="local_note">clone suara lokal; AI Poles Teks opsional cloud/lokal</span></p>
     </div>
   </aside>
 
@@ -435,15 +435,15 @@
       <div class="section-block">
         <label class="field-label">AI Poles Teks (CLI)</label>
         <div class="player-card">
-          <p class="note">Hubungkan ke AI CLI yang sudah terpasang di Mac untuk memoles teks (Basa Sunda, Jawa, Indonesia lisan, English, dll.) agar lebih natural sebelum dibacakan TTS.</p>
+          <p class="note" data-i18n="ai_cloud_note">Opsional: poles teks (Basa Sunda, Jawa, Indonesia lisan, English, dll.) via AI CLI. Provider cloud (agy/gemini/claude/codex) mengirim teksmu ke layanan mereka — audio dan sampel suara tidak pernah dikirim. Ollama berjalan 100% lokal/offline. Clone suara sendiri selalu lokal.</p>
           <div class="row-2">
             <div>
               <label class="mini-label" for="ai-cli-select">AI CLI</label>
               <select id="ai-cli-select" class="full">
-                <option value="agy">Antigravity (agy)</option>
-                <option value="gemini">Gemini CLI (gemini)</option>
-                <option value="claude">Claude Code (claude)</option>
-                <option value="codex">Codex CLI (codex)</option>
+                <option value="agy">Antigravity (agy) — cloud, teks dikirim ke layanan</option>
+                <option value="gemini">Gemini CLI (gemini) — cloud, teks dikirim ke layanan</option>
+                <option value="claude">Claude Code (claude) — cloud, teks dikirim ke layanan</option>
+                <option value="codex">Codex CLI (codex) — cloud, teks dikirim ke layanan</option>
                 <option value="ollama">Ollama (lokal/offline)</option>
               </select>
             </div>

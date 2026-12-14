@@ -158,7 +158,7 @@ pub fn handle_api_conn(app: &AppHandle, mut stream: std::net::TcpStream) {
 
     if method == "GET" && path == "/health" {
         api_respond(&mut stream, 200, &serde_json::json!({
-            "ok": true, "app": "NaraSuara", "version": "0.3.0",
+            "ok": true, "app": "NaraSuara", "version": env!("CARGO_PKG_VERSION"),
         }));
         return;
     }
@@ -206,15 +206,20 @@ pub fn handle_api_conn(app: &AppHandle, mut stream: std::net::TcpStream) {
             let mut segments = body.get("scenes").cloned().unwrap_or_else(|| serde_json::json!([]));
             if let Some(arr) = segments.as_array_mut() {
                 for seg in arr.iter_mut() {
+                    // Abaikan ref/prompt_text dari pemanggil: selalu resolve
+                    // dari pustaka suara agar API tidak bisa membaca file
+                    // audio sembarang di disk.
+                    if let Some(obj) = seg.as_object_mut() {
+                        obj.remove("ref");
+                        obj.remove("prompt_text");
+                    }
                     let slug = seg.get("voice").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    if seg.get("ref").is_none() {
-                        if let Some(v) = voices.iter()
-                            .find(|v| v.slug == slug || (slug.is_empty() && v.is_default)) {
-                            seg["ref"] = serde_json::json!(v.ref_path);
-                            if mode == "ultimate" && seg.get("prompt_text").is_none() {
-                                if let Some(t) = &v.transcript {
-                                    seg["prompt_text"] = serde_json::json!(t);
-                                }
+                    if let Some(v) = voices.iter()
+                        .find(|v| v.slug == slug || (slug.is_empty() && v.is_default)) {
+                        seg["ref"] = serde_json::json!(v.ref_path);
+                        if mode == "ultimate" {
+                            if let Some(t) = &v.transcript {
+                                seg["prompt_text"] = serde_json::json!(t);
                             }
                         }
                     }
@@ -235,15 +240,18 @@ pub fn handle_api_conn(app: &AppHandle, mut stream: std::net::TcpStream) {
                 .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
                 .unwrap_or_default();
             let mut segment = body.get("segment").cloned().unwrap_or_else(|| serde_json::json!({}));
-            if segment.get("ref").is_none() {
-                let slug = segment.get("voice").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                if let Some(v) = list_voices().into_iter()
-                    .find(|v| v.slug == slug || (slug.is_empty() && v.is_default)) {
-                    segment["ref"] = serde_json::json!(v.ref_path);
-                    if mode == "ultimate" && segment.get("prompt_text").is_none() {
-                        if let Some(t) = &v.transcript {
-                            segment["prompt_text"] = serde_json::json!(t);
-                        }
+            // Sama seperti /naskah: ref/prompt_text pemanggil diabaikan.
+            if let Some(obj) = segment.as_object_mut() {
+                obj.remove("ref");
+                obj.remove("prompt_text");
+            }
+            let slug = segment.get("voice").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if let Some(v) = list_voices().into_iter()
+                .find(|v| v.slug == slug || (slug.is_empty() && v.is_default)) {
+                segment["ref"] = serde_json::json!(v.ref_path);
+                if mode == "ultimate" {
+                    if let Some(t) = &v.transcript {
+                        segment["prompt_text"] = serde_json::json!(t);
                     }
                 }
             }

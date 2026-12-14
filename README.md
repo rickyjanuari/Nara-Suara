@@ -1,9 +1,16 @@
 # NaraSuara
 
 **Studio clone suara lokal untuk Mac** — text-to-speech dan clone suara
-VoxCPM2 yang berjalan 100% lokal di Apple Silicon, tanpa internet, tanpa
-langganan. Untuk narasi video, dialog multi-suara, dan naskah per scene
-lengkap dengan file per-scene + subtitle SRT.
+VoxCPM2 yang berjalan 100% lokal di Apple Silicon, tanpa langganan. Untuk
+narasi video, dialog multi-suara, dan naskah per scene lengkap dengan file
+per-scene + subtitle SRT.
+
+> **Soal "lokal":** clone suara dan semua engine TTS berjalan sepenuhnya di
+> Mac kamu — audio dan sampel suara tidak pernah dikirim ke mana pun.
+> Satu-satunya fitur opsional yang bisa memakai internet adalah **AI Poles
+> Teks**: provider cloud (agy/gemini/claude/codex) mengirim *teks* yang
+> dipoles ke layanan mereka, dan app meminta persetujuanmu sekali sebelum
+> pengiriman pertama. Pilih **Ollama** untuk AI Poles Teks 100% offline.
 
 > English summary: NaraSuara is a lightweight Tauri/Rust macOS app for local
 > VoxCPM2 voice cloning on Apple Silicon. Three engines: Apple Neural Engine
@@ -13,7 +20,9 @@ lengkap dengan file per-scene + subtitle SRT.
 > channel profiles, import/export (MP3, -16 LUFS), background-music ducking,
 > in-app voice recording with local Whisper auto-transcription, a localhost
 > HTTP API for automation (e.g. Tayang Studio), Indonesian/English UI, and
-> idle worker auto-unload to save RAM.
+> idle worker auto-unload to save RAM. Voice cloning is always local; the
+> optional AI text-polish feature can use a cloud CLI (text only, one-time
+> consent) or local Ollama for fully offline use.
 
 <!-- Screenshot: tambahkan docs/screenshot.png lalu tautkan di sini. -->
 
@@ -59,6 +68,17 @@ lengkap dengan file per-scene + subtitle SRT.
   Whisper base (mlx-whisper, Bahasa Indonesia) untuk mode Ultimate.
 - **API lokal** untuk Tayang Studio/otomasi (lihat di bawah).
 - **UI Bahasa Indonesia / English**, pilihan bahasa di Pengaturan.
+- **Dialog multi-pembicara** — halaman Dialog dengan pembicara tanpa batas,
+  suara + gaya per baris, output satu audio + SRT; plus **generator dialog
+  AI** dari topik (via AI Poles Teks di bawah).
+- **AI Poles Teks (opsional)** — poles naskah jadi bahasa lisan natural
+  (Indonesia, Basa Sunda dengan aturan fonetik eu/é, Jawa, English) sebelum
+  dibacakan, via AI CLI yang sudah terpasang: **agy / gemini / claude /
+  codex (cloud — teks dikirim ke layanan mereka, persetujuan ditanya
+  sekali)** atau **Ollama (lokal/offline)**. Audio tidak pernah dikirim.
+- **LoRA fine-tuning kit** (`lora/`) — siapkan dataset dari rekamanmu,
+  latih adapter LoRA VoxCPM2 (notebook Colab + panduan di folder `lora/`),
+  worker PyTorch memuatnya otomatis dari folder `lora/` di folder data.
 
 ## Engine
 
@@ -102,8 +122,10 @@ scripts/setup.sh --engine ane     # tercepat, macOS 27
 scripts/setup.sh --dry-run        # lihat dulu tanpa menjalankan
 ```
 
-Script bersifat idempotent (aman dijalankan ulang, tidak menimpa worker
-yang sudah ada). Model terunduh otomatis saat generate pertama
+Script bersifat idempotent (aman dijalankan ulang). Worker yang sudah ada
+tetapi berbeda dari versi repo di-backup ke `.bak-<timestamp>` lalu
+di-upgrade ke versi repo; worker yang sudah identik tidak disentuh. Model
+terunduh otomatis saat generate pertama
 (ANE ±4 GB subset chip kamu; Rust/Metal 8-bit ±3,2 GB).
 
 ### 3. Suara pertama
@@ -193,3 +215,8 @@ Model dan engine adalah proyek terpisah dengan lisensinya masing-masing dan
   bobot `mlx-community/VoxCPM2-8bit` dari Hugging Face.
 - [tinkerbox-ane](https://github.com/WeGoToMars/tinkerbox) + konversi model
   ANE `wegotomars/VoxCPM2-CoreAI-ANE` — lihat lisensi di repo masing-masing.
+- [mlx-whisper](https://github.com/ml-explore/mlx-examples) — auto-transkrip
+  lokal (model Whisper base), MIT; bobot model dari OpenAI (MIT).
+- AI Poles Teks memakai CLI pihak ketiga pilihanmu sendiri (agy, Gemini
+  CLI, Claude Code, Codex CLI, atau Ollama) — tunduk pada syarat layanan
+  masing-masing; NaraSuara tidak membundelnya.

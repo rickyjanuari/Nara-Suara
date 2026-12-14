@@ -23,3 +23,13 @@ __pycache__/
 idle-test.log
 *.log
 .env
+
+# Data pengguna & bobot model — jangan pernah ter-commit
+dictionary.json
+profiles.json
+queue.json
+settings.json
+recordings/
+*.safetensors
+*.ckpt
+*.pt

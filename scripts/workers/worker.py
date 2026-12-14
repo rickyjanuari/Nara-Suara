@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# narasuara-worker-version: 0.5.0
 """Persistent VoxCPM2 PyTorch worker for the NaraSuara desktop app.
 
 Protocol: JSON lines on stdin (requests) and stdout (events).

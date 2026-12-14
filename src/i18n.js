@@ -3,7 +3,10 @@
 const STRINGS = {
   id: {
     tagline: "Studio clone suara lokal untuk Mac", profile: "Profil Channel",
-    local_note: "lokal, tanpa internet",
+    local_note: "clone suara lokal; AI Poles Teks opsional cloud/lokal",
+    ai_cloud_note: "Opsional: poles teks (Basa Sunda, Jawa, Indonesia lisan, English, dll.) via AI CLI. Provider cloud (agy/gemini/claude/codex) mengirim teksmu ke layanan mereka — audio dan sampel suara tidak pernah dikirim. Ollama berjalan 100% lokal/offline. Clone suara sendiri selalu lokal.",
+    cloud_consent: "AI Poles Teks memakai provider cloud \"{provider}\": teks yang dipoles (atau topik dialog) akan dikirim ke layanan mereka untuk diproses. Audio dan sampel suaramu TIDAK pernah dikirim, dan clone suara tetap 100% lokal. Lanjutkan? (Persetujuan ini hanya ditanya sekali; pilih Ollama di Pengaturan untuk 100% offline.)",
+    cloud_consent_cancelled: "Dibatalkan — teks tidak dikirim ke mana pun. Pilih Ollama di Pengaturan untuk AI Poles Teks 100% lokal.",
     nav_text: "Teks Biasa", nav_script: "Naskah Video", nav_dialog: "Dialog", nav_voices: "Kelola Suara",
     nav_queue: "Antrean", nav_dict: "Kamus Pengucapan", nav_history: "Riwayat",
     nav_settings: "Pengaturan",
@@ -42,7 +45,10 @@ const STRINGS = {
   },
   en: {
     tagline: "Local voice-cloning studio for Mac", profile: "Channel Profile",
-    local_note: "local, no internet needed",
+    local_note: "local voice cloning; optional AI polish cloud/local",
+    ai_cloud_note: "Optional: polish text (Sundanese, Javanese, spoken Indonesian, English, etc.) via an AI CLI. Cloud providers (agy/gemini/claude/codex) send your text to their service — audio and voice samples are never sent. Ollama runs 100% local/offline. Voice cloning itself is always local.",
+    cloud_consent: "AI text polish uses the cloud provider \"{provider}\": the text being polished (or dialogue topic) will be sent to their service for processing. Your audio and voice samples are NEVER sent, and voice cloning stays 100% local. Continue? (Asked only once; pick Ollama in Settings for 100% offline.)",
+    cloud_consent_cancelled: "Cancelled — no text was sent anywhere. Pick Ollama in Settings for 100% local AI polish.",
     nav_text: "Plain Text", nav_script: "Video Script", nav_dialog: "Dialogue", nav_voices: "Voices",
     nav_queue: "Queue", nav_dict: "Pronunciation Dictionary", nav_history: "History",
     nav_settings: "Settings",

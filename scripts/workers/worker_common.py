@@ -1,3 +1,4 @@
+# narasuara-worker-version: 0.5.0
 """Shared utilities for NaraSuara persistent TTS workers (ANE & PyTorch).
 
 Handles JSON-lines IPC, text chunking, SRT formatting, NARASUARA_DATA_DIR

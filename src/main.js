@@ -1281,7 +1281,7 @@ $("backup-export").addEventListener("click", async () => {
     invoke("store_get", { name: "dictionary" }),
     invoke("store_get", { name: "profiles" }),
   ]);
-  const bundle = { version: "0.4.0", exported_at: new Date().toISOString(), settings, dictionary: dict, profiles };
+  const bundle = { version: "0.5.0", exported_at: new Date().toISOString(), settings, dictionary: dict, profiles };
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1532,6 +1532,20 @@ try {
 } catch { /* ignore */ }
 
 // ---------------- AI Poles Teks (CLI: agy/gemini/claude/codex/ollama) ----------------
+const CLOUD_AI_PROVIDERS = ["agy", "gemini", "claude", "codex"];
+// Persetujuan sekali sebelum teks pertama dikirim ke provider cloud.
+// Ollama lokal tidak butuh persetujuan. Return false = batalkan.
+async function ensureCloudConsent(providerOverride) {
+  const s = (await invoke("store_get", { name: "settings" })) || {};
+  const provider = providerOverride || s.ai_cli || "agy";
+  if (!CLOUD_AI_PROVIDERS.includes(provider)) return true;
+  if (s.ai_cloud_consent === true) return true;
+  const ok = window.confirm(t("cloud_consent").replace("{provider}", provider));
+  if (!ok) { setStatus(t("cloud_consent_cancelled")); return false; }
+  s.ai_cloud_consent = true;
+  await invoke("store_save", { name: "settings", data: s });
+  return true;
+}
 async function refreshAiModels(provider, preferred) {
   const sel = $("ai-cli-model");
   sel.innerHTML = "<option>Memuat model…</option>";
@@ -1570,6 +1584,7 @@ $("test-ai-cli").addEventListener("click", async () => {
   const btn = $("test-ai-cli");
   const provider = $("ai-cli-select").value;
   const model = $("ai-cli-model").value || "default";
+  if (!(await ensureCloudConsent(provider))) return;
   btn.disabled = true;
   $("ai-cli-status").textContent = `Mengetes ${provider}…`;
   try {
@@ -1590,6 +1605,7 @@ $("test-ai-cli").addEventListener("click", async () => {
 $("polish-btn").addEventListener("click", async () => {
   const raw = textEl.value.trim();
   if (!raw) { setStatus("Tulis dulu teks yang ingin dipoles."); textEl.focus(); return; }
+  if (!(await ensureCloudConsent())) return;
   const btn = $("polish-btn");
   const targetLang = $("polish-lang").value;
   btn.disabled = true;
@@ -1614,6 +1630,7 @@ $("polish-btn").addEventListener("click", async () => {
 $("naskah-polish-btn").addEventListener("click", async () => {
   const raw = $("script").value.trim();
   if (!raw) { setStatus("Tempel naskah dulu sebelum dipoles."); $("script").focus(); return; }
+  if (!(await ensureCloudConsent())) return;
   const btn = $("naskah-polish-btn");
   const targetLang = $("naskah-polish-lang").value;
   btn.disabled = true;
@@ -1639,6 +1656,7 @@ $("dialog-ai-gen").addEventListener("click", async () => {
   const btn = $("dialog-ai-gen");
   const lang = $("dialog-ai-lang").value;
   const spNames = dialogSpeakers.map((slug, idx) => voiceBySlug(slug)?.name || `Speaker ${idx + 1}`);
+  if (!(await ensureCloudConsent())) return;
   btn.disabled = true;
   btn.textContent = "Membuat…";
   setStatus("Menyusun skrip dialog via AI CLI…");

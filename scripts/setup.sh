@@ -28,11 +28,23 @@ echo "NaraSuara setup — engine: $ENGINE, data dir: $DATA_DIR"
 [ -n "$PYTHON_BIN" ] || { echo "Python 3.12 tidak ditemukan. Install: brew install python@3.12"; exit 1; }
 
 run mkdir -p "$DATA_DIR/voices" "$DATA_DIR/outputs" "$DATA_DIR/bin"
+# Worker membawa stempel versi (komentar narasuara-worker-version di baris
+# atas). Bila worker terpasang berbeda dari versi repo (lebih lama atau
+# hasil edit manual), backup dulu ke .bak-<timestamp> lalu timpa dengan
+# versi repo agar perbaikan worker sampai ke instalasi lama. Idempotent:
+# file yang sudah identik tidak disentuh.
 for w in worker_common.py worker.py ane_worker.py; do
-  if [ -f "$DATA_DIR/$w" ]; then
-    echo "Worker $w sudah ada — tidak ditimpa."
+  src="$REPO_DIR/scripts/workers/$w"
+  dst="$DATA_DIR/$w"
+  if [ ! -f "$dst" ]; then
+    run cp "$src" "$dst"
+  elif cmp -s "$src" "$dst"; then
+    echo "Worker $w sudah versi terbaru — dilewati."
   else
-    run cp "$REPO_DIR/scripts/workers/$w" "$DATA_DIR/$w"
+    bak="$dst.bak-$(date +%Y%m%d%H%M%S)"
+    echo "Worker $w berbeda dari repo — backup ke $bak lalu upgrade."
+    run cp "$dst" "$bak"
+    run cp "$src" "$dst"
   fi
 done
 

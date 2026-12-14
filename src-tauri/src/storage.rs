@@ -47,8 +47,43 @@ pub fn store_get(name: String) -> serde_json::Value {
     load_store(&name)
 }
 
+/// Provider AI Poles Teks yang diizinkan. agy/gemini/claude/codex adalah
+/// layanan cloud (teks dikirim keluar Mac); ollama berjalan lokal.
+pub const AI_PROVIDERS: [&str; 5] = ["agy", "gemini", "claude", "codex", "ollama"];
+
+pub fn validate_ai_provider(provider: &str) -> Result<(), String> {
+    if AI_PROVIDERS.contains(&provider) {
+        Ok(())
+    } else {
+        Err(format!(
+            "Provider AI '{provider}' tidak dikenal. Pilihan: {}.",
+            AI_PROVIDERS.join(", ")
+        ))
+    }
+}
+
+pub fn validate_ai_model(model: &str) -> Result<(), String> {
+    if model.trim().starts_with('-') {
+        Err("Nama model tidak boleh diawali tanda '-'.".into())
+    } else {
+        Ok(())
+    }
+}
+
 #[tauri::command]
 pub fn store_save(name: String, data: serde_json::Value) -> Result<(), String> {
+    // Validasi settings di pintu masuk agar backup JSON hasil import tidak
+    // bisa menyelipkan provider/model berbahaya.
+    if name == "settings" {
+        if let Some(p) = data.get("ai_cli").and_then(|v| v.as_str()) {
+            if !p.trim().is_empty() {
+                validate_ai_provider(p.trim())?;
+            }
+        }
+        if let Some(m) = data.get("ai_model").and_then(|v| v.as_str()) {
+            validate_ai_model(m)?;
+        }
+    }
     save_store(&name, &data)
 }
 
@@ -94,6 +129,10 @@ pub fn read_text_file(path: String) -> Result<String, String> {
 }
 
 fn find_cli(name: &str) -> Option<PathBuf> {
+    // Whitelist ketat: nama provider tidak pernah ditempel bebas ke path.
+    if validate_ai_provider(name).is_err() {
+        return None;
+    }
     let home = std::env::var("HOME").unwrap_or_default();
     let candidates = [
         PathBuf::from(format!("{home}/.local/bin/{name}")),
@@ -186,6 +225,8 @@ pub async fn polish_text_cli(
         .filter(|s| !s.trim().is_empty())
         .or_else(|| cfg.get("ai_model").and_then(|v| v.as_str()).map(|s| s.to_string()))
         .unwrap_or_else(|| "llama3.2".into());
+    validate_ai_provider(&prov)?;
+    validate_ai_model(&ollama_model)?;
 
     let instruction = match lang.as_str() {
         "sunda" => "Ubah dan poles teks berikut menjadi Basa Sunda lisan yang sangat kental dan natural seperti orang Sunda Bandung berbicara sehari-hari agar dibaca TTS terdengar Sunda banget. ATURAN WAJIB: (1) Bedakan 3 bunyi vokal 'e': tulis 'eu' secara eksplisit (contoh: bener -> beuner, lemes -> leumeus, sebel -> seubeul, leutik, geulis, teuing, beuki, meureun, heueuh, jeung, keur, deui, leuwih, -keun), dan tulis 'é' taling dengan aksen (tétéh, bérés, kénéh, hésé, gedé, ogé, bédana). (2) Pakai akhiran khas Sunda '-keun' (bukan -ken), '-na', dan pertahankan 'h' akhir (imah, atuh, mah, téh, heueuh). (3) Pakai awalan lisan 'ng-'/'ny-' (ngobrol, nyaho, nyobian), jangan awalan Indonesia meng-/meny-. (4) Sisipkan partikel cengkok Sunda (mah, téh, atuh, da, geura, nya, euy bila pas) dengan tanda koma jeda napas agar intonasinya mengalir. (5) Konsisten undak-usuk basa (loma atau lemes, jangan dicampur dalam satu kalimat). (6) Tulis angka dalam Basa Sunda (hiji, dua, tilu, opat, lima, genep, tujuh, dalapan, salapan, sapuluh, saratus, sarébu, sajuta). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
@@ -316,3 +357,26 @@ pub async fn generate_dialog_cli(
     Ok(out)
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::{validate_ai_model, validate_ai_provider};
+
+    #[test]
+    fn provider_whitelist() {
+        for ok in ["agy", "gemini", "claude", "codex", "ollama"] {
+            assert!(validate_ai_provider(ok).is_ok(), "{ok}");
+        }
+        for bad in ["../evil", "/bin/sh", "curl", "", "AGY", "agy "] {
+            assert!(validate_ai_provider(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn model_flag_injection_rejected() {
+        assert!(validate_ai_model("gemini-2.5-pro").is_ok());
+        assert!(validate_ai_model("default").is_ok());
+        assert!(validate_ai_model("--dangerous").is_err());
+        assert!(validate_ai_model("  -x").is_err());
+    }
+}
