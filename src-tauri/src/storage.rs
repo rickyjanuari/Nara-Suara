@@ -105,6 +105,54 @@ fn find_cli(name: &str) -> Option<PathBuf> {
 }
 
 #[tauri::command]
+pub fn list_ai_models(provider: String) -> Vec<String> {
+    match provider.as_str() {
+        "ollama" => {
+            if let Some(bin) = find_cli("ollama") {
+                if let Ok(out) = Command::new(bin).arg("list").output() {
+                    if out.status.success() {
+                        let s = String::from_utf8_lossy(&out.stdout);
+                        let models: Vec<String> = s
+                            .lines()
+                            .skip(1)
+                            .filter_map(|l| l.split_whitespace().next())
+                            .map(|m| m.to_string())
+                            .collect();
+                        if !models.is_empty() {
+                            return models;
+                        }
+                    }
+                }
+            }
+            vec!["(belum ada model Ollama)".into()]
+        }
+        "agy" => vec![
+            "default".into(),
+            "gemini-2.5-pro".into(),
+            "gemini-2.5-flash".into(),
+            "claude-sonnet-4-5".into(),
+        ],
+        "gemini" => vec![
+            "default".into(),
+            "gemini-2.5-pro".into(),
+            "gemini-2.5-flash".into(),
+        ],
+        "claude" => vec![
+            "default".into(),
+            "sonnet".into(),
+            "opus".into(),
+            "haiku".into(),
+        ],
+        "codex" => vec![
+            "default".into(),
+            "o4-mini".into(),
+            "gpt-4.1".into(),
+        ],
+        _ => vec!["default".into()],
+    }
+}
+
+#[tauri::command]
 pub async fn polish_text_cli(
     text: String,
     lang: String,
@@ -156,15 +204,27 @@ pub async fn polish_text_cli(
     let out = tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = Command::new(&bin);
         cmd.env("PATH", &path_env);
+        let use_model = !ollama_model.is_empty()
+            && ollama_model != "default"
+            && !ollama_model.starts_with('(');
         match prov.as_str() {
             "agy" => {
-                cmd.args(["-p", "--disable-slash-commands", &full_prompt]);
+                cmd.args(["-p", "--disable-slash-commands"]);
+                if use_model { cmd.args(["--model", &ollama_model]); }
+                cmd.arg(&full_prompt);
             }
-            "gemini" | "claude" => {
+            "gemini" => {
+                if use_model { cmd.args(["-m", &ollama_model]); }
+                cmd.args(["-p", &full_prompt]);
+            }
+            "claude" => {
+                if use_model { cmd.args(["--model", &ollama_model]); }
                 cmd.args(["-p", &full_prompt]);
             }
             "codex" => {
-                cmd.args(["exec", &full_prompt]);
+                cmd.arg("exec");
+                if use_model { cmd.args(["-m", &ollama_model]); }
+                cmd.arg(&full_prompt);
             }
             "ollama" => {
                 cmd.args(["run", &ollama_model, &full_prompt]);

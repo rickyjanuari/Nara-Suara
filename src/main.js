@@ -1507,17 +1507,38 @@ try {
 } catch { /* ignore */ }
 
 // ---------------- AI Poles Teks (CLI: agy/gemini/claude/codex/ollama) ----------------
+async function refreshAiModels(provider, preferred) {
+  const sel = $("ai-cli-model");
+  sel.innerHTML = "<option>Memuat model…</option>";
+  try {
+    const models = await invoke("list_ai_models", { provider });
+    sel.innerHTML = "";
+    for (const m of models) {
+      const o = document.createElement("option");
+      o.value = m;
+      o.textContent = m === "default" ? "Default (otomatis)" : m;
+      sel.appendChild(o);
+    }
+    if (preferred && models.includes(preferred)) sel.value = preferred;
+  } catch {
+    sel.innerHTML = '<option value="default">Default (otomatis)</option>';
+  }
+}
 async function loadAiCliSettings() {
   const s = (await invoke("store_get", { name: "settings" })) || {};
-  $("ai-cli-select").value = s.ai_cli || "agy";
-  $("ai-cli-model").value = s.ai_model || "llama3.2";
+  const prov = s.ai_cli || "agy";
+  $("ai-cli-select").value = prov;
+  await refreshAiModels(prov, s.ai_model || "default");
 }
+$("ai-cli-select").addEventListener("change", () => {
+  refreshAiModels($("ai-cli-select").value);
+});
 $("save-ai-cli").addEventListener("click", async () => {
   const s = (await invoke("store_get", { name: "settings" })) || {};
   s.ai_cli = $("ai-cli-select").value;
-  s.ai_model = $("ai-cli-model").value.trim() || "llama3.2";
+  s.ai_model = $("ai-cli-model").value || "default";
   await invoke("store_save", { name: "settings", data: s });
-  $("ai-cli-status").textContent = `Tersimpan (${s.ai_cli}).`;
+  $("ai-cli-status").textContent = `Tersimpan (${s.ai_cli} · ${s.ai_model}).`;
   setTimeout(() => { $("ai-cli-status").textContent = ""; }, 2500);
 });
 
