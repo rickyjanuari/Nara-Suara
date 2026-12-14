@@ -183,3 +183,19 @@ body{padding:0}
   .sidebar-bottom .worker-status{justify-content:center;padding:9px 0}
   .main{padding:22px 18px 36px}
 }
+
+/* --- v0.3.0 fitur --- */
+.nav-badge{margin-left:auto;background:var(--gold);color:#241a08;font-size:11px;
+  font-weight:700;border-radius:20px;padding:1px 8px}
+#queue-list,#dict-list{list-style:none;margin:0;padding:0;display:flex;
+  flex-direction:column;gap:8px}
+#queue-list li,#dict-list li{display:flex;align-items:center;gap:14px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:11px 16px}
+#queue-list .hist-info,#dict-list .hist-info{flex:1}
+input[type=range]{accent-color:var(--gold);flex:1;min-width:120px}
+code{background:var(--bg);border:1px solid var(--line);border-radius:8px;
+  padding:2px 7px;font-size:12px;word-break:break-all}
+#record-player{margin-top:10px}
+#lang-segmented{max-width:360px}
+#lang-segmented button{flex:1;text-align:center}

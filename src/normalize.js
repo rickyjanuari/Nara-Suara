@@ -160,7 +160,24 @@
     });
   }
 
-  const api = { normalizeNumbers, parseScenes, idWords, enWords };
+  // Pronunciation dictionary: [{word, spoken}] applied before number
+  // normalization. Longest phrase first, case-insensitive, word-boundary
+  // aware so "AI" does not rewrite inside other words.
+  function applyDictionary(text, dict) {
+    if (!text || !Array.isArray(dict) || !dict.length) return text;
+    const entries = dict
+      .filter((e) => e && e.word && e.spoken)
+      .sort((a, b) => b.word.length - a.word.length);
+    let out = text;
+    for (const e of entries) {
+      const esc = e.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "giu");
+      out = out.replace(re, e.spoken);
+    }
+    return out;
+  }
+
+  const api = { normalizeNumbers, parseScenes, idWords, enWords, applyDictionary };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.SuaraNormalize = api;
 })(typeof window !== "undefined" ? window : globalThis);

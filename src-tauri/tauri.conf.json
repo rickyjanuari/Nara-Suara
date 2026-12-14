@@ -30,7 +30,8 @@
     ],
     "macOS": {
       "minimumSystemVersion": "14.0",
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "infoPlist": "Info.plist"
     },
     "targets": [
       "app"
@@ -38,5 +39,5 @@
   },
   "identifier": "com.rickyjanuari.narasuara",
   "productName": "NaraSuara",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

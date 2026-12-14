@@ -8,8 +8,12 @@ lengkap dengan file per-scene + subtitle SRT.
 > English summary: NaraSuara is a lightweight Tauri/Rust macOS app for local
 > VoxCPM2 voice cloning on Apple Silicon. Three engines: Apple Neural Engine
 > (fastest, macOS 27), Rust/Metal, and PyTorch (max quality). Script mode
-> with per-scene styles/speakers, Indonesian/English number normalization,
-> voice library, and idle worker auto-unload to save RAM. UI is Indonesian.
+> with per-scene styles/speakers, per-scene regeneration, pronunciation
+> dictionary, batch queue with macOS notifications, script templates, custom
+> channel profiles, import/export (MP3, -16 LUFS), background-music ducking,
+> in-app voice recording with local Whisper auto-transcription, a localhost
+> HTTP API for automation (e.g. Tayang Studio), Indonesian/English UI, and
+> idle worker auto-unload to save RAM.
 
 <!-- Screenshot: tambahkan docs/screenshot.png lalu tautkan di sini. -->
 
@@ -28,6 +32,24 @@ lengkap dengan file per-scene + subtitle SRT.
   (`SUARA_IDLE_UNLOAD_SECS`, default `600`, `0` = nonaktif).
 - Pintasan **⌘+Enter** untuk generate. Status bar menampilkan engine dan
   keadaan worker.
+- **Generate ulang per scene** — perbaiki satu scene tanpa generate ulang
+  semuanya; versi lama tersimpan sebagai `scene-XX.prev.wav`, `full.wav`
+  dan SRT dibangun ulang otomatis.
+- **Kamus pengucapan** — kata/frasa dibacakan sesuai tulisanmu di semua
+  mode (nama, singkatan, istilah asing); import/export JSON.
+- **Antrean batch** — banyak job diproses berurutan, tersimpan di
+  `queue.json`, dilanjutkan setelah app dibuka lagi (job yang terputus
+  dikembalikan ke antrean), notifikasi macOS tiap job selesai.
+- **Template naskah** (Hook–Isi–CTA, Cerita, Edukasi, Review, Berita) dan
+  **profil channel custom** yang bisa disimpan/dihapus.
+- **Import naskah** `.txt`/`.md`; **export MP3** dan WAV ternormalisasi
+  **−16 LUFS** (butuh ffmpeg).
+- **Musik latar + ducking** — musik otomatis mengecil saat narasi bicara
+  (ffmpeg sidechain), volume + fade bisa diatur, hasil `full-music.wav`.
+- **Rekam suara di app** (izin Mikrofon macOS) + **auto-transkrip lokal**
+  Whisper base (mlx-whisper, Bahasa Indonesia) untuk mode Ultimate.
+- **API lokal** untuk Tayang Studio/otomasi (lihat di bawah).
+- **UI Bahasa Indonesia / English**, pilihan bahasa di Pengaturan.
 
 ## Engine
 
@@ -84,6 +106,28 @@ mode Ultimate. Lalu generate dari tab Teks Biasa atau Naskah Video.
 > **Izin suara:** clone hanya suara milikmu sendiri atau suara orang lain
 > yang memberi izin eksplisit. Jangan gunakan untuk meniru orang tanpa izin.
 
+## API lokal
+
+Aktifkan di **Pengaturan → API lokal** (mati secara bawaan, hanya
+`127.0.0.1`, port bawaan 8790). Token dibuat otomatis dan ditampilkan di
+Pengaturan; semua endpoint kecuali `/health` butuh header
+`Authorization: Bearer <token>`.
+
+```bash
+curl http://127.0.0.1:8790/health
+curl -H "Authorization: Bearer TOKEN" http://127.0.0.1:8790/voices
+curl -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
+  -d '{"text":"Halo dunia","voice":"utama","engine":"ane","mode":"clone"}' \
+  http://127.0.0.1:8790/generate
+curl -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
+  -d '{"engine":"ane","scenes":[{"text":"Scene satu.","voice":"utama","control":"curious tone"},{"text":"Scene dua.","voice":"utama"}]}' \
+  http://127.0.0.1:8790/naskah
+```
+
+Respons JSON berisi path file hasil (`out`, dan untuk naskah juga `out_dir`,
+`scenes`, `duration_s`). Generate berjalan sinkron; request bersamaan
+ditolak selama satu generate berjalan.
+
 ## Folder data
 
 Default `~/voxcpm-ricky` (nama legacy dari pengembangan awal; bisa diganti
@@ -94,7 +138,9 @@ lewat env `NARASUARA_DATA_DIR`):
   ane-env/        venv engine ANE        bin/voxcpm   binary engine Rust
   .venv/          venv engine PyTorch    voices/      pustaka suara
   ane_worker.py   worker ANE             outputs/     hasil generate
-  worker.py       worker PyTorch
+  worker.py       worker PyTorch         recordings/  rekaman suara dari app
+  dictionary.json kamus pengucapan       queue.json   antrean batch
+  profiles.json   profil custom          settings.json pengaturan + token API
 ```
 
 ## Build dari source

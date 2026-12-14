@@ -42,7 +42,7 @@ setup_ane() {
     run "$PYTHON_BIN" -m venv "$DATA_DIR/ane-env"
   fi
   run "$DATA_DIR/ane-env/bin/pip" install --upgrade pip
-  run "$DATA_DIR/ane-env/bin/pip" install "tinkerbox-ane[speech]"
+  run "$DATA_DIR/ane-env/bin/pip" install "tinkerbox-ane[speech]" mlx-whisper
   echo "Model ANE (~4 GB, subset chip kamu) terunduh otomatis saat generate pertama."
 }
 

@@ -40,6 +40,8 @@ struct AppState {
     worker_last_activity: Mutex<Option<Instant>>,
     ane_last_activity: Mutex<Option<Instant>>,
     idle_unload_secs: u64,
+    recording: Mutex<Option<(Child, PathBuf)>>,
+    api_running: std::sync::atomic::AtomicBool,
 }
 
 /// SUARA_IDLE_UNLOAD_SECS: default 600 (10 minutes), 0 disables,
@@ -61,6 +63,8 @@ impl Default for AppState {
             worker_last_activity: Mutex::new(None),
             ane_last_activity: Mutex::new(None),
             idle_unload_secs: idle_unload_secs(),
+            recording: Mutex::new(None),
+            api_running: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -518,27 +522,28 @@ fn end_fast(state: &AppState) {
     *state.fast_pid.lock().unwrap() = None;
 }
 
-#[tauri::command]
-async fn generate(
-    app: AppHandle,
-    state: State<'_, AppState>,
+async fn generate_to_file(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
     text: String,
     mode: String,
     control: String,
     ref_path: Option<String>,
     prompt_text: Option<String>,
     engine: Option<String>,
+    out: PathBuf,
 ) -> Result<serde_json::Value, String> {
     let text = text.trim().to_string();
     if text.is_empty() {
         return Err("Tulis dulu teks yang mau dibacakan.".into());
     }
-    std::fs::create_dir_all(outputs_dir())
-        .map_err(|e| format!("Tidak bisa membuat folder outputs: {e}"))?;
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Tidak bisa membuat folder outputs: {e}"))?;
+    }
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-    let out = outputs_dir().join(format!("suara-{stamp}.wav"));
     if engine.as_deref() == Some("fast") {
-        begin_fast(&state)?;
+        begin_fast(state)?;
         let app2 = app.clone();
         let out2 = out.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
@@ -557,30 +562,47 @@ async fn generate(
             }
             r
         }).await.map_err(|e| format!("Proses generate terputus: {e}"))?;
-        end_fast(&state);
+        end_fast(state);
         return result;
     }
     let req = serde_json::json!({
         "id": stamp, "text": text, "mode": mode, "control": control,
         "out": out.to_string_lossy(), "ref": ref_path, "prompt_text": prompt_text,
     });
-    send_request(&app, &state, req, engine.as_deref() == Some("ane")).await
+    send_request(app, state, req, engine.as_deref() == Some("ane")).await
 }
 
 #[tauri::command]
-async fn generate_segments(
+async fn generate(
     app: AppHandle,
     state: State<'_, AppState>,
+    text: String,
+    mode: String,
+    control: String,
+    ref_path: Option<String>,
+    prompt_text: Option<String>,
+    engine: Option<String>,
+) -> Result<serde_json::Value, String> {
+    std::fs::create_dir_all(outputs_dir())
+        .map_err(|e| format!("Tidak bisa membuat folder outputs: {e}"))?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let out = outputs_dir().join(format!("suara-{stamp}.wav"));
+    generate_to_file(&app, &state, text, mode.clone(), control, ref_path, prompt_text, engine, out).await
+}
+
+async fn segments_to_dir(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
     segments: serde_json::Value,
     mode: String,
     engine: Option<String>,
+    out_dir: PathBuf,
 ) -> Result<serde_json::Value, String> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-    let out_dir = outputs_dir().join(format!("naskah-{stamp}"));
     std::fs::create_dir_all(&out_dir)
         .map_err(|e| format!("Tidak bisa membuat folder naskah: {e}"))?;
     if engine.as_deref() == Some("fast") {
-        begin_fast(&state)?;
+        begin_fast(state)?;
         let app2 = app.clone();
         let out_dir2 = out_dir.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
@@ -636,14 +658,28 @@ async fn generate_segments(
             emit_event(&app2, v.clone());
             Ok(v)
         }).await.map_err(|e| format!("Proses generate terputus: {e}"))?;
-        end_fast(&state);
+        end_fast(state);
         return result;
     }
     let req = serde_json::json!({
         "id": stamp, "type": "segments", "mode": mode,
         "segments": segments, "out_dir": out_dir.to_string_lossy(),
     });
-    send_request(&app, &state, req, engine.as_deref() == Some("ane")).await
+    send_request(app, state, req, engine.as_deref() == Some("ane")).await
+}
+
+
+#[tauri::command]
+async fn generate_segments(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    segments: serde_json::Value,
+    mode: String,
+    engine: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let out_dir = outputs_dir().join(format!("naskah-{stamp}"));
+    segments_to_dir(&app, &state, segments, mode, engine, out_dir).await
 }
 
 #[tauri::command]
@@ -726,7 +762,9 @@ fn read_audio_base64(path: String) -> Result<String, String> {
     let p = PathBuf::from(&path)
         .canonicalize()
         .map_err(|_| "File audio tidak ditemukan.".to_string())?;
-    if !p.starts_with(&dir) {
+    let rec_dir = base_dir().join("recordings");
+    let rec_canon = rec_dir.canonicalize().unwrap_or(rec_dir);
+    if !p.starts_with(&dir) && !p.starts_with(&rec_canon) {
         return Err("File di luar folder outputs tidak bisa diputar dari sini.".into());
     }
     let bytes = std::fs::read(&p).map_err(|e| format!("Gagal membaca audio: {e}"))?;
@@ -952,10 +990,634 @@ fn delete_voice(slug: String) -> Result<(), String> {
 }
 
 
+// ---------- Fitur v0.3.0: kamus, profil custom, antrean, export, musik,
+// rekam suara, transkrip, notifikasi, API lokal ----------
+
+fn store_path(name: &str) -> Result<PathBuf, String> {
+    match name {
+        "dictionary" | "profiles" | "queue" | "settings" => {
+            Ok(base_dir().join(format!("{name}.json")))
+        }
+        _ => Err("Nama data tidak dikenal.".into()),
+    }
+}
+
+fn load_store(name: &str) -> serde_json::Value {
+    store_path(name).ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!(null))
+}
+
+fn save_store(name: &str, data: &serde_json::Value) -> Result<(), String> {
+    let path = store_path(name)?;
+    std::fs::create_dir_all(base_dir()).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(data).unwrap_or_default())
+        .map_err(|e| format!("Gagal menyimpan {name}: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Gagal menyimpan {name}: {e}"))
+}
+
+#[tauri::command]
+fn store_get(name: String) -> serde_json::Value {
+    load_store(&name)
+}
+
+#[tauri::command]
+fn store_save(name: String, data: serde_json::Value) -> Result<(), String> {
+    save_store(&name, &data)
+}
+
+#[tauri::command]
+fn notify(title: String, msg: String) {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let script = format!(
+        "display notification \"{}\" with title \"{}\"",
+        esc(&msg), esc(&title));
+    let _ = Command::new("osascript").args(["-e", &script]).status();
+}
+
+fn ffmpeg_bin() -> &'static str {
+    "/opt/homebrew/bin/ffmpeg"
+}
+
+fn ensure_in_outputs(path: &str) -> Result<PathBuf, String> {
+    let root = outputs_dir().canonicalize()
+        .map_err(|_| "Folder outputs belum ada.".to_string())?;
+    let p = PathBuf::from(path).canonicalize()
+        .map_err(|_| "File tidak ditemukan.".to_string())?;
+    if !p.starts_with(&root) {
+        return Err("File di luar folder outputs.".into());
+    }
+    Ok(p)
+}
+
+#[tauri::command]
+fn pick_file(kind: String) -> Result<Option<String>, String> {
+    let prompt = match kind.as_str() {
+        "script" => "Pilih file naskah (.txt/.md)",
+        "music" => "Pilih file musik latar (mp3/wav/m4a)",
+        "json" => "Pilih file JSON kamus",
+        _ => "Pilih file",
+    };
+    let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
+    let out = Command::new("osascript").args(["-e", &script]).output()
+        .map_err(|e| format!("Gagal membuka pemilih file: {e}"))?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(if path.is_empty() { None } else { Some(path) })
+}
+
+#[tauri::command]
+fn read_text_file(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
+    if !["txt", "md", "json"].contains(&ext.as_str()) {
+        return Err(format!("Format .{ext} tidak didukung. Pakai .txt, .md, atau .json."));
+    }
+    let meta = std::fs::metadata(&p).map_err(|_| "File tidak ditemukan.".to_string())?;
+    if meta.len() > 2_000_000 {
+        return Err("File terlalu besar (maks 2 MB).".into());
+    }
+    std::fs::read_to_string(&p).map_err(|e| format!("Gagal membaca file: {e}"))
+}
+
+/// Export audio: format "mp3" atau "wav", loudnorm = target -16 LUFS.
+#[tauri::command]
+fn export_audio(path: String, format: String, loudnorm: bool) -> Result<serde_json::Value, String> {
+    let src = ensure_in_outputs(&path)?;
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("audio").to_string();
+    let suffix = if loudnorm { "-16lufs" } else { "-export" };
+    let ext = if format == "mp3" { "mp3" } else { "wav" };
+    let dst = src.with_file_name(format!("{stem}{suffix}.{ext}"));
+    let mut cmd = Command::new(ffmpeg_bin());
+    cmd.args(["-y", "-v", "error", "-i"]).arg(&src);
+    if loudnorm {
+        cmd.args(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]);
+    }
+    if ext == "mp3" {
+        cmd.args(["-codec:a", "libmp3lame", "-q:a", "2"]);
+    } else {
+        cmd.args(["-ar", "48000", "-ac", "1", "-sample_fmt", "s16"]);
+    }
+    let status = cmd.arg(&dst).status()
+        .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;
+    if !status.success() || !dst.exists() {
+        return Err("Export gagal. Pastikan ffmpeg terpasang (brew install ffmpeg).".into());
+    }
+    Ok(serde_json::json!({
+        "out": dst.to_string_lossy(),
+        "duration_s": probe_duration(&dst).unwrap_or(0.0),
+    }))
+}
+
+/// Campur musik latar di bawah narasi dengan ducking (sidechain).
+#[tauri::command]
+fn mix_music(
+    narration: String,
+    music: String,
+    volume: f64,
+    fade_secs: f64,
+) -> Result<serde_json::Value, String> {
+    let narr = ensure_in_outputs(&narration)?;
+    let mus = PathBuf::from(&music);
+    if !mus.exists() {
+        return Err("File musik tidak ditemukan.".into());
+    }
+    let dur = probe_duration(&narr).ok_or("Durasi narasi tidak terbaca.")?;
+    let vol = volume.clamp(0.0, 1.0);
+    let fade = fade_secs.clamp(0.0, 10.0);
+    let fade_out_start = (dur - fade).max(0.0);
+    let stem = narr.file_stem().and_then(|s| s.to_str()).unwrap_or("full").to_string();
+    let dst = narr.with_file_name(format!("{stem}-music.wav"));
+    // Musik di-loop, volumenya diturunkan, ducking saat narasi bicara,
+    // fade in/out, lalu dicampur dengan narasi.
+    let filter = format!(
+        "[1:a]aloop=loop=-1:size=2e9,atrim=0:{dur:.2},asetpts=N/SR/TB,\
+         volume={vol:.2},afade=t=in:st=0:d={fade:.2},\
+         afade=t=out:st={fade_out_start:.2}:d={fade:.2}[mus];\
+         [mus][0:a]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[duck];\
+         [0:a][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[out]"
+    );
+    let status = Command::new(ffmpeg_bin())
+        .args(["-y", "-v", "error", "-i"]).arg(&narr)
+        .arg("-i").arg(&mus)
+        .args(["-filter_complex", &filter, "-map", "[out]",
+               "-ar", "48000", "-ac", "1", "-sample_fmt", "s16"])
+        .arg(&dst)
+        .status()
+        .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;
+    if !status.success() || !dst.exists() {
+        return Err("Mixing musik gagal. Cek file musiknya (mp3/wav/m4a).".into());
+    }
+    Ok(serde_json::json!({
+        "out": dst.to_string_lossy(),
+        "duration_s": probe_duration(&dst).unwrap_or(0.0),
+    }))
+}
+
+/// Generate ulang satu scene, ganti scene-XX.wav (backup .prev.wav),
+/// bangun ulang full.wav + naskah.srt.
+#[tauri::command]
+async fn regenerate_scene(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    out_dir: String,
+    scene_index: usize,
+    segment: serde_json::Value,
+    mode: String,
+    engine: Option<String>,
+    scene_texts: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let dir = ensure_in_outputs(&out_dir)?;
+    if !dir.is_dir() {
+        return Err("Folder naskah tidak ditemukan.".into());
+    }
+    let fname = format!("scene-{:02}.wav", scene_index + 1);
+    let scene_path = dir.join(&fname);
+    if !scene_path.exists() {
+        return Err(format!("{fname} tidak ditemukan di folder naskah."));
+    }
+    let tmp = dir.join(format!(".regen-{fname}"));
+    let text = segment.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let control = segment.get("control").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let ref_path = segment.get("ref").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let prompt_text = segment.get("prompt_text").and_then(|v| v.as_str()).map(|s| s.to_string());
+    generate_to_file(&app, &state, text, mode.clone(), control, ref_path, prompt_text,
+        engine, tmp.clone()).await?;
+    // backup versi lama (satu level), lalu ganti
+    let prev = dir.join(format!("scene-{:02}.prev.wav", scene_index + 1));
+    let _ = std::fs::remove_file(&prev);
+    std::fs::rename(&scene_path, &prev)
+        .map_err(|e| format!("Gagal membackup scene lama: {e}"))?;
+    std::fs::rename(&tmp, &scene_path)
+        .map_err(|e| format!("Gagal mengganti scene: {e}"))?;
+    // bangun ulang full.wav + SRT dari semua scene
+    let mut scene_files: Vec<PathBuf> = Vec::new();
+    for i in 1..=99 {
+        let p = dir.join(format!("scene-{i:02}.wav"));
+        if p.exists() { scene_files.push(p); } else { break; }
+    }
+    let mut parts: Vec<i16> = Vec::new();
+    let mut sr_out = 48000u32;
+    let mut infos = Vec::new();
+    let mut cues = Vec::new();
+    let mut offset = 0.0f64;
+    for (idx, p) in scene_files.iter().enumerate() {
+        let (samples, sr) = read_wav_pcm(p)?;
+        sr_out = sr;
+        let dur = samples.len() as f64 / sr as f64;
+        infos.push(serde_json::json!({
+            "file": p.file_name().unwrap().to_string_lossy(),
+            "duration_s": (dur * 100.0).round() / 100.0,
+        }));
+        let cue_text = scene_texts.get(idx).cloned()
+            .unwrap_or_else(|| format!("Scene {}", idx + 1));
+        cues.push((offset, offset + dur, cue_text));
+        offset += dur + 0.35;
+        if idx > 0 {
+            parts.extend(std::iter::repeat(0i16).take((sr as f64 * 0.35) as usize));
+        }
+        parts.extend(samples);
+    }
+    let full = dir.join("full.wav");
+    write_wav_pcm(&full, &parts, sr_out)?;
+    let mut srt = String::new();
+    for (i, (a, b, text)) in cues.iter().enumerate() {
+        srt.push_str(&format!("{}\n{} --> {}\n{}\n\n", i + 1, srt_time(*a), srt_time(*b), text));
+    }
+    std::fs::write(dir.join("naskah.srt"), srt)
+        .map_err(|e| format!("Gagal menyimpan SRT: {e}"))?;
+    let v = serde_json::json!({
+        "type": "done", "out": full.to_string_lossy(),
+        "out_dir": dir.to_string_lossy(), "scenes": infos,
+        "duration_s": (parts.len() as f64 / sr_out as f64 * 100.0).round() / 100.0,
+        "regenerated": scene_index + 1,
+    });
+    emit_event(&app, v.clone());
+    Ok(v)
+}
+
+// ---------- Rekam suara (ffmpeg avfoundation) ----------
+
+#[tauri::command]
+fn start_recording(state: State<AppState>) -> Result<String, String> {
+    let mut guard = state.recording.lock().unwrap();
+    if guard.is_some() {
+        return Err("Rekaman sudah berjalan.".into());
+    }
+    let dir = base_dir().join("recordings");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let out = dir.join(format!("rekaman-{stamp}.wav"));
+    // Mikrofon bawaan MacBook; fallback device audio pertama.
+    let mut last_err = String::new();
+    for device in [":MacBook Pro Microphone", ":0"] {
+        match Command::new(ffmpeg_bin())
+            .args(["-y", "-v", "error", "-f", "avfoundation", "-i", device,
+                   "-ar", "48000", "-ac", "1"])
+            .arg(&out)
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => {
+                *guard = Some((child, out.clone()));
+                return Ok(out.to_string_lossy().to_string());
+            }
+            Err(e) => last_err = e.to_string(),
+        }
+    }
+    Err(format!("Gagal mulai rekam: {last_err}. Pastikan izin Mikrofon untuk NaraSuara aktif di Pengaturan macOS > Privasi & Keamanan > Mikrofon."))
+}
+
+#[tauri::command]
+fn stop_recording(state: State<AppState>) -> Result<serde_json::Value, String> {
+    let taken = state.recording.lock().unwrap().take();
+    let (mut child, out) = taken.ok_or("Tidak ada rekaman yang berjalan.")?;
+    // ffmpeg berhenti rapi dengan 'q' di stdin
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(b"q");
+        let _ = stdin.flush();
+    }
+    let _ = child.wait();
+    if !out.exists() {
+        return Err("Rekaman gagal tersimpan. Cek izin Mikrofon di Pengaturan macOS.".into());
+    }
+    let dur = probe_duration(&out).unwrap_or(0.0);
+    // Deteksi rekaman bisu (izin mikrofon belum diberikan biasanya -91 dB).
+    if let Ok(vol) = Command::new(ffmpeg_bin())
+        .args(["-i"]).arg(&out)
+        .args(["-af", "volumedetect", "-f", "null", "-"])
+        .output()
+    {
+        let err = String::from_utf8_lossy(&vol.stderr);
+        for line in err.lines() {
+            if line.contains("mean_volume:") {
+                if let Some(v) = line.split(':').last()
+                    .and_then(|x| x.trim().trim_end_matches(" dB").parse::<f64>().ok())
+                {
+                    if v < -60.0 {
+                        return Err("Rekaman bisu — mikrofon tidak menangkap suara. Aktifkan izin Mikrofon untuk NaraSuara di Pengaturan macOS > Privasi & Keamanan > Mikrofon, lalu rekam lagi.".into());
+                    }
+                }
+            }
+        }
+    }
+    if dur < 0.5 {
+        return Err("Rekaman terlalu pendek / mikrofon tidak menangkap suara. Cek izin Mikrofon.".into());
+    }
+    Ok(serde_json::json!({
+        "path": out.to_string_lossy(), "duration_s": (dur * 100.0).round() / 100.0,
+    }))
+}
+
+/// Auto-transkrip sampel suara (mlx-whisper base, Bahasa Indonesia).
+#[tauri::command]
+async fn transcribe_audio(path: String) -> Result<serde_json::Value, String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("File audio tidak ditemukan.".into());
+    }
+    let python = base_dir().join("ane-env/bin/python");
+    if !python.exists() {
+        return Err("Engine ANE belum terpasang (ane-env tidak ditemukan).".into());
+    }
+    let script = r#"
+import json, sys
+import mlx_whisper
+r = mlx_whisper.transcribe(sys.argv[1], path_or_hf_repo="mlx-community/whisper-base-mlx", language="id")
+print(json.dumps({"text": (r.get("text") or "").strip()}, ensure_ascii=False))
+"#;
+    let p2 = p.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        Command::new(&python).env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin").args(["-c", script]).arg(&p2).output()
+    }).await.map_err(|e| format!("Transkrip terputus: {e}"))?
+        .map_err(|e| format!("Gagal menjalankan transkrip: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let tail: String = err.lines().rev().take(2).collect::<Vec<_>>()
+            .into_iter().rev().collect::<Vec<_>>().join(" ");
+        return Err(format!("Auto-transkrip gagal: {tail}"));
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let last = stdout.lines().rev().find(|l| l.trim_start().starts_with('{'))
+        .ok_or("Hasil transkrip tidak terbaca.")?;
+    let v: serde_json::Value = serde_json::from_str(last)
+        .map_err(|_| "Hasil transkrip tidak terbaca.".to_string())?;
+    Ok(v)
+}
+
+// ---------- API lokal (Tayang Studio / otomasi) ----------
+
+fn api_settings() -> serde_json::Value {
+    let mut s = load_store("settings");
+    if !s.is_object() {
+        s = serde_json::json!({});
+    }
+    if s.get("api_token").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+        let mut buf = [0u8; 16];
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            use std::io::Read;
+            let _ = f.read_exact(&mut buf);
+        }
+        let token: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+        s["api_token"] = serde_json::json!(token);
+        let _ = save_store("settings", &s);
+    }
+    if s.get("api_port").and_then(|v| v.as_u64()).is_none() {
+        s["api_port"] = serde_json::json!(8790);
+    }
+    s
+}
+
+#[tauri::command]
+fn api_status(state: State<AppState>) -> serde_json::Value {
+    let s = api_settings();
+    serde_json::json!({
+        "running": state.api_running.load(std::sync::atomic::Ordering::SeqCst),
+        "enabled": s.get("api_enabled").and_then(|v| v.as_bool()).unwrap_or(false),
+        "port": s.get("api_port").and_then(|v| v.as_u64()).unwrap_or(8790),
+        "token": s.get("api_token").and_then(|v| v.as_str()).unwrap_or(""),
+    })
+}
+
+#[tauri::command]
+fn api_set_enabled(
+    app: AppHandle,
+    state: State<AppState>,
+    enabled: bool,
+    port: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let mut s = api_settings();
+    s["api_enabled"] = serde_json::json!(enabled);
+    if let Some(p) = port {
+        if !(1024..=65535).contains(&p) {
+            return Err("Port harus antara 1024 dan 65535.".into());
+        }
+        s["api_port"] = serde_json::json!(p);
+    }
+    save_store("settings", &s)?;
+    if enabled {
+        start_api_server(&app)?;
+    } else {
+        state.api_running.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+    Ok(api_status(state))
+}
+
+fn start_api_server(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if state.api_running.load(std::sync::atomic::Ordering::SeqCst) {
+        return Ok(());
+    }
+    let s = api_settings();
+    let port = s.get("api_port").and_then(|v| v.as_u64()).unwrap_or(8790) as u16;
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))
+        .map_err(|e| format!("Gagal membuka API di 127.0.0.1:{port}: {e}"))?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    state.api_running.store(true, std::sync::atomic::Ordering::SeqCst);
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            let st = app2.state::<AppState>();
+            if !st.api_running.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let app3 = app2.clone();
+                    std::thread::spawn(move || handle_api_conn(&app3, stream));
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                Err(_) => break,
+            }
+        }
+        let st = app2.state::<AppState>();
+        st.api_running.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+fn api_respond(stream: &mut std::net::TcpStream, code: u32, body: &serde_json::Value) {
+    let text = body.to_string();
+    let status = match code {
+        200 => "200 OK", 400 => "400 Bad Request", 401 => "401 Unauthorized",
+        404 => "404 Not Found", _ => "500 Internal Server Error",
+    };
+    let resp = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+        text.len());
+    let _ = stream.write_all(resp.as_bytes());
+}
+
+fn handle_api_conn(app: &AppHandle, mut stream: std::net::TcpStream) {
+    use std::io::Read;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let mut raw: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 8192];
+    // baca header dulu
+    let header_end = loop {
+        match stream.read(&mut buf) {
+            Ok(0) => return,
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+                if raw.len() > 65536 { return; }
+            }
+            Err(_) => return,
+        }
+    };
+    let header = String::from_utf8_lossy(&raw[..header_end]).to_string();
+    let mut lines = header.lines();
+    let request_line = lines.next().unwrap_or("").to_string();
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("/").split('?').next().unwrap_or("/").to_string();
+    let mut content_length = 0usize;
+    let mut auth = String::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            match k.trim().to_lowercase().as_str() {
+                "content-length" => content_length = v.trim().parse().unwrap_or(0),
+                "authorization" => auth = v.trim().to_string(),
+                _ => {}
+            }
+        }
+    }
+    let mut body_bytes = raw[header_end..].to_vec();
+    while body_bytes.len() < content_length && body_bytes.len() < 5_000_000 {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => body_bytes.extend_from_slice(&buf[..n]),
+            Err(_) => break,
+        }
+    }
+    let body: serde_json::Value = serde_json::from_slice(&body_bytes)
+        .unwrap_or_else(|_| serde_json::json!({}));
+
+    if method == "GET" && path == "/health" {
+        api_respond(&mut stream, 200, &serde_json::json!({
+            "ok": true, "app": "NaraSuara", "version": "0.3.0",
+        }));
+        return;
+    }
+    let token = api_settings().get("api_token")
+        .and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if token.is_empty() || auth != format!("Bearer {token}") {
+        api_respond(&mut stream, 401, &serde_json::json!({
+            "error": "Token tidak valid. Pakai header Authorization: Bearer <token dari Pengaturan NaraSuara>.",
+        }));
+        return;
+    }
+    let state = app.state::<AppState>();
+    let result: Result<serde_json::Value, String> = match (method.as_str(), path.as_str()) {
+        ("GET", "/voices") => Ok(serde_json::json!({
+            "voices": list_voices().iter().map(|v| serde_json::json!({
+                "slug": v.slug, "name": v.name, "duration_s": v.duration_s,
+                "is_default": v.is_default,
+            })).collect::<Vec<_>>(),
+        })),
+        ("POST", "/generate") => {
+            let text = body.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let mode = body.get("mode").and_then(|v| v.as_str()).unwrap_or("clone").to_string();
+            let control = body.get("control").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let engine = body.get("engine").and_then(|v| v.as_str()).unwrap_or("ane").to_string();
+            let voice_slug = body.get("voice").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let voice = list_voices().into_iter()
+                .find(|v| v.slug == voice_slug || (voice_slug.is_empty() && v.is_default));
+            let (ref_path, prompt_text) = match &voice {
+                Some(v) => (Some(v.ref_path.clone()),
+                            if mode == "ultimate" { v.transcript.clone() } else { None }),
+                None => (None, None),
+            };
+            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+            let out = outputs_dir().join(format!("api-{stamp}.wav"));
+            let _ = std::fs::create_dir_all(outputs_dir());
+            tauri::async_runtime::block_on(generate_to_file(
+                app, &state, text, mode.clone(), control,
+                if mode == "design" { None } else { ref_path },
+                prompt_text, Some(engine), out))
+        }
+        ("POST", "/naskah") => {
+            let mode = body.get("mode").and_then(|v| v.as_str()).unwrap_or("clone").to_string();
+            let engine = body.get("engine").and_then(|v| v.as_str()).unwrap_or("ane").to_string();
+            let voices = list_voices();
+            let mut segments = body.get("scenes").cloned().unwrap_or_else(|| serde_json::json!([]));
+            if let Some(arr) = segments.as_array_mut() {
+                for seg in arr.iter_mut() {
+                    let slug = seg.get("voice").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    if seg.get("ref").is_none() {
+                        if let Some(v) = voices.iter()
+                            .find(|v| v.slug == slug || (slug.is_empty() && v.is_default)) {
+                            seg["ref"] = serde_json::json!(v.ref_path);
+                            if mode == "ultimate" && seg.get("prompt_text").is_none() {
+                                if let Some(t) = &v.transcript {
+                                    seg["prompt_text"] = serde_json::json!(t);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+            let out_dir = outputs_dir().join(format!("naskah-api-{stamp}"));
+            tauri::async_runtime::block_on(segments_to_dir(
+                app, &state, segments, mode, Some(engine), out_dir))
+        }
+        ("POST", "/regenerate") => {
+            let out_dir = body.get("out_dir").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let scene_index = body.get("scene_index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let mode = body.get("mode").and_then(|v| v.as_str()).unwrap_or("clone").to_string();
+            let engine = body.get("engine").and_then(|v| v.as_str()).unwrap_or("ane").to_string();
+            let scene_texts: Vec<String> = body.get("scene_texts")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let mut segment = body.get("segment").cloned().unwrap_or_else(|| serde_json::json!({}));
+            if segment.get("ref").is_none() {
+                let slug = segment.get("voice").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if let Some(v) = list_voices().into_iter()
+                    .find(|v| v.slug == slug || (slug.is_empty() && v.is_default)) {
+                    segment["ref"] = serde_json::json!(v.ref_path);
+                    if mode == "ultimate" && segment.get("prompt_text").is_none() {
+                        if let Some(t) = &v.transcript {
+                            segment["prompt_text"] = serde_json::json!(t);
+                        }
+                    }
+                }
+            }
+            // regenerate_scene adalah tauri command; panggil logika yang sama
+            // lewat block_on dengan State dari app handle.
+            tauri::async_runtime::block_on(regenerate_scene(
+                app.clone(), app.state::<AppState>(), out_dir, scene_index,
+                segment, mode, Some(engine), scene_texts))
+        }
+        _ => {
+            api_respond(&mut stream, 404, &serde_json::json!({
+                "error": "Endpoint tidak dikenal. Tersedia: GET /health, GET /voices, POST /generate, POST /naskah, POST /regenerate.",
+            }));
+            return;
+        }
+    };
+    match result {
+        Ok(v) => api_respond(&mut stream, 200, &v),
+        Err(e) => api_respond(&mut stream, 400, &serde_json::json!({ "error": e })),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState::default())
         .setup(|app| {
+            if api_settings().get("api_enabled").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let _ = start_api_server(app.handle());
+            }
             let secs = app.state::<AppState>().idle_unload_secs;
             if secs > 0 {
                 let handle = app.handle().clone();
@@ -981,7 +1643,20 @@ fn main() {
             list_voices,
             pick_audio_file,
             add_voice,
-            delete_voice
+            delete_voice,
+            store_get,
+            store_save,
+            notify,
+            pick_file,
+            read_text_file,
+            export_audio,
+            mix_music,
+            regenerate_scene,
+            start_recording,
+            stop_recording,
+            transcribe_audio,
+            api_status,
+            api_set_enabled
         ])
         .run(tauri::generate_context!())
         .expect("error saat menjalankan NaraSuara");
