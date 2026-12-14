@@ -1,0 +1,237 @@
+"""Shared utilities for NaraSuara persistent TTS workers (ANE & PyTorch).
+
+Handles JSON-lines IPC, text chunking, SRT formatting, NARASUARA_DATA_DIR
+resolution, and cooperative cancellation via SIGUSR1 (keeping the loaded
+model warm in memory).
+"""
+import json
+import os
+import re
+import signal
+import sys
+import traceback
+
+BASE = os.environ.get("NARASUARA_DATA_DIR") or os.path.expanduser("~/voxcpm-ricky")
+MAX_CHUNK = 200
+
+_real_stdout = sys.stdout
+_cancelled = False
+
+
+class CancelledError(Exception):
+    """Raised when the current generation is cancelled via SIGUSR1."""
+
+
+def default_ref():
+    primary = os.path.join(BASE, "voices", "utama", "ref.wav")
+    if os.path.exists(primary):
+        return primary
+    legacy = os.path.join(BASE, "ref_ricky.wav")
+    if os.path.exists(legacy):
+        return legacy
+    return primary
+
+
+def setup_worker_stdio():
+    """Redirect library stdout chatter to stderr; keep real stdout for JSON."""
+    global _real_stdout
+    _real_stdout = os.fdopen(os.dup(1), "w", buffering=1)
+    os.dup2(2, 1)
+
+
+def install_cancel_handler():
+    """Install SIGUSR1 handler for cooperative cancellation between chunks."""
+    def _on_cancel(_signum, _frame):
+        global _cancelled
+        _cancelled = True
+
+    if hasattr(signal, "SIGUSR1"):
+        signal.signal(signal.SIGUSR1, _on_cancel)
+
+
+def reset_cancel():
+    global _cancelled
+    _cancelled = False
+
+
+def check_cancelled():
+    if _cancelled:
+        raise CancelledError("Dibatalkan oleh pengguna.")
+
+
+def emit(obj):
+    _real_stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    _real_stdout.flush()
+
+
+def split_chunks(text, max_chunk=MAX_CHUNK):
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return []
+    if len(text) <= max_chunk:
+        return [text]
+    sentences = re.split(r"(?<=[.!?…])\s+", text)
+    chunks, cur = [], ""
+    for s in sentences:
+        while len(s) > max_chunk:
+            cut = s.rfind(",", 0, max_chunk)
+            if cut < max_chunk // 2:
+                cut = s.rfind(" ", 0, max_chunk)
+            if cut <= 0:
+                cut = max_chunk
+            piece, s = s[:cut].strip(), s[cut:].strip()
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            chunks.append(piece)
+        if cur and len(cur) + 1 + len(s) > max_chunk:
+            chunks.append(cur)
+            cur = s
+        else:
+            cur = f"{cur} {s}".strip()
+    if cur:
+        chunks.append(cur)
+    return [c for c in chunks if c]
+
+
+def srt_time(sec):
+    ms = int(round(max(0.0, sec) * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def gen_audio(model, sr, text, mode, control, ref, prompt_text, gen_chunk,
+              engine_suffix="", seed_base=42, scene=None, total_scenes=None):
+    import numpy as np
+
+    chunks = split_chunks(text)
+    total = len(chunks)
+    parts = []
+    silence = np.zeros(int(sr * 0.25), dtype=np.float32)
+    ref = ref or default_ref()
+    for i, chunk in enumerate(chunks, 1):
+        check_cancelled()
+        ev = {"type": "progress", "chunk": i, "total": total}
+        if scene is not None:
+            ev.update({"scene": scene, "total_scenes": total_scenes})
+            emit(ev)
+            emit({"type": "status",
+                  "msg": f"Generate scene {scene} dari {total_scenes}"
+                         + (f", bagian {i} dari {total}…" if total > 1 else "…")
+                         + engine_suffix})
+        else:
+            emit(ev)
+            emit({"type": "status",
+                  "msg": f"Generate bagian {i} dari {total}…{engine_suffix}"})
+        wav = gen_chunk(model, chunk, mode, control, ref, prompt_text, seed_base + i)
+        parts.append(np.asarray(wav, dtype=np.float32))
+        if i < total:
+            parts.append(silence)
+    audio = np.concatenate(parts) if len(parts) > 1 else parts[0]
+    return audio, sr
+
+
+def handle_single(req, load_model, get_sr, gen_chunk, engine_suffix="", subtype=None):
+    import soundfile as sf
+
+    text = (req.get("text") or "").strip()
+    out = req.get("out")
+    if not text:
+        raise ValueError("Teks kosong.")
+    if not out:
+        raise ValueError("Path output tidak diberikan.")
+    model = load_model()
+    sr = get_sr(model)
+    audio, sr = gen_audio(
+        model, sr, text, req.get("mode") or "clone",
+        (req.get("control") or "").strip(),
+        req.get("ref"), req.get("prompt_text"),
+        gen_chunk=gen_chunk, engine_suffix=engine_suffix,
+    )
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    sf.write(out, audio, sr, **({"subtype": subtype} if subtype else {}))
+    emit({"type": "done", "id": req.get("id"), "out": out,
+          "duration_s": round(len(audio) / sr, 2)})
+
+
+def handle_segments(req, load_model, get_sr, gen_chunk, engine_suffix="", subtype=None):
+    import numpy as np
+    import soundfile as sf
+
+    segments = req.get("segments") or []
+    out_dir = req.get("out_dir")
+    mode = req.get("mode") or "clone"
+    if not segments:
+        raise ValueError("Tidak ada scene untuk di-generate.")
+    if not out_dir:
+        raise ValueError("Folder output tidak diberikan.")
+    os.makedirs(out_dir, exist_ok=True)
+    model = load_model()
+    sr = get_sr(model)
+    gap = np.zeros(int(sr * 0.35), dtype=np.float32)
+
+    scene_infos, parts, cues = [], [], []
+    offset = 0.0
+    write_kw = {"subtype": subtype} if subtype else {}
+    for idx, seg in enumerate(segments, 1):
+        check_cancelled()
+        text = (seg.get("text") or "").strip()
+        if not text:
+            raise ValueError(f"Scene {idx} kosong.")
+        audio, _ = gen_audio(
+            model, sr, text, mode,
+            (seg.get("control") or "").strip(),
+            seg.get("ref"), seg.get("prompt_text"),
+            gen_chunk=gen_chunk, engine_suffix=engine_suffix,
+            seed_base=42 + idx * 100,
+            scene=idx, total_scenes=len(segments),
+        )
+        fname = f"scene-{idx:02d}.wav"
+        sf.write(os.path.join(out_dir, fname), audio, sr, **write_kw)
+        dur = len(audio) / sr
+        scene_infos.append({"file": fname, "duration_s": round(dur, 2)})
+        cues.append((offset, offset + dur, text))
+        offset += dur + 0.35
+        parts.append(audio)
+        if idx < len(segments):
+            parts.append(gap)
+
+    full = np.concatenate(parts) if len(parts) > 1 else parts[0]
+    full_path = os.path.join(out_dir, "full.wav")
+    sf.write(full_path, full, sr, **write_kw)
+    with open(os.path.join(out_dir, "naskah.srt"), "w", encoding="utf-8") as f:
+        for i, (a, b, text) in enumerate(cues, 1):
+            f.write(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n")
+    emit({"type": "done", "id": req.get("id"), "out": full_path,
+          "out_dir": out_dir, "scenes": scene_infos,
+          "duration_s": round(len(full) / sr, 2)})
+
+
+def run_worker_loop(ready_msg, err_prefix, on_single, on_segments):
+    setup_worker_stdio()
+    install_cancel_handler()
+    emit({"type": "status", "msg": ready_msg})
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            emit({"type": "error", "msg": "Permintaan tidak valid (bukan JSON)."})
+            continue
+        reset_cancel()
+        try:
+            if req.get("type") == "segments":
+                on_segments(req)
+            else:
+                on_single(req)
+        except CancelledError as e:
+            emit({"type": "error", "id": req.get("id"),
+                  "cancelled": True, "msg": str(e)})
+        except Exception as e:
+            traceback.print_exc(file=sys.stderr)
+            emit({"type": "error", "id": req.get("id"),
+                  "msg": f"{err_prefix}: {e}"})

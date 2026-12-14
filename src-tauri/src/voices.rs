@@ -1,0 +1,297 @@
+use serde::Serialize;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use tauri::State;
+use crate::audio::probe_duration;
+use crate::paths::{base_dir, ffmpeg_bin, voices_dir};
+use crate::workers::AppState;
+
+pub fn ensure_default_voice() {
+    if voices_dir().exists()
+        && std::fs::read_dir(voices_dir()).map(|mut d| d.next().is_some()).unwrap_or(false)
+    {
+        return;
+    }
+    let src = base_dir().join("ref.wav");
+    if !src.exists() {
+        return;
+    }
+    let dir = voices_dir().join("utama");
+    let ref_dst = dir.join("ref.wav");
+    let _ = std::fs::create_dir_all(&dir);
+    if std::fs::copy(&src, &ref_dst).is_ok() {
+        let meta = serde_json::json!({
+            "name": "Suara Utama", "transcript": null,
+            "created": chrono::Local::now().format("%Y-%m-%d").to_string(),
+            "duration_s": probe_duration(&ref_dst), "default": true,
+        });
+        let _ = std::fs::write(dir.join("meta.json"), meta.to_string());
+    }
+}
+
+pub fn slugify(name: &str) -> String {
+    let mut slug = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c);
+        } else if !slug.ends_with('-') && !slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    slug.trim_matches('-').to_string()
+}
+
+#[derive(Serialize)]
+pub struct VoiceItem {
+    pub slug: String,
+    pub name: String,
+    pub ref_path: String,
+    pub transcript: Option<String>,
+    pub duration_s: Option<f64>,
+    pub is_default: bool,
+}
+
+#[tauri::command]
+pub fn list_voices() -> Vec<VoiceItem> {
+    ensure_default_voice();
+    let mut items = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(voices_dir()) {
+        for e in entries.flatten() {
+            let dir = e.path();
+            let ref_path = dir.join("ref.wav");
+            if !dir.is_dir() || !ref_path.exists() {
+                continue;
+            }
+            let slug = e.file_name().to_string_lossy().to_string();
+            let meta: serde_json::Value = std::fs::read_to_string(dir.join("meta.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_else(|| serde_json::json!({}));
+            items.push(VoiceItem {
+                name: meta.get("name").and_then(|v| v.as_str()).unwrap_or(&slug).to_string(),
+                transcript: meta.get("transcript").and_then(|v| v.as_str())
+                    .filter(|t| !t.trim().is_empty()).map(|t| t.to_string()),
+                duration_s: meta.get("duration_s").and_then(|v| v.as_f64()),
+                is_default: meta.get("default").and_then(|v| v.as_bool()).unwrap_or(false),
+                ref_path: ref_path.to_string_lossy().to_string(),
+                slug,
+            });
+        }
+    }
+    items.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.cmp(&b.name)));
+    items
+}
+
+#[tauri::command]
+pub fn add_voice(
+    name: String,
+    transcript: Option<String>,
+    source_path: String,
+) -> Result<serde_json::Value, String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Isi nama suara dulu.".into());
+    }
+    let src = PathBuf::from(&source_path);
+    if !src.exists() {
+        return Err("File rekaman tidak ditemukan.".into());
+    }
+    let ext = src.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
+    if !["mp3", "wav", "m4a", "aac", "ogg", "flac"].contains(&ext.as_str()) {
+        return Err(format!("Format .{ext} tidak didukung. Pakai mp3, wav, atau m4a."));
+    }
+    ensure_default_voice();
+    let base_slug = slugify(&name);
+    if base_slug.is_empty() {
+        return Err("Nama suara tidak valid.".into());
+    }
+    let mut slug = base_slug.clone();
+    let mut n = 2;
+    while voices_dir().join(&slug).exists() {
+        slug = format!("{base_slug}-{n}");
+        n += 1;
+    }
+    let dir = voices_dir().join(&slug);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Gagal membuat folder suara: {e}"))?;
+    let dst = dir.join("ref.wav");
+    let status = Command::new("/opt/homebrew/bin/ffmpeg")
+        .args(["-y", "-v", "error", "-i"])
+        .arg(&src)
+        .args(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "16000", "-ac", "1"])
+        .arg(&dst)
+        .status()
+        .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;
+    if !status.success() || !dst.exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err("Gagal mengonversi rekaman. Pastikan file audionya valid.".into());
+    }
+    let duration = probe_duration(&dst).unwrap_or(0.0);
+    if duration < 1.0 {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err("Rekaman terlalu pendek (di bawah 1 detik).".into());
+    }
+    let warning = if duration < 3.0 {
+        Some("Rekaman di bawah 3 detik — hasil clone mungkin kurang mirip. Idealnya 10–30 detik.".to_string())
+    } else if duration > 30.0 {
+        Some("Rekaman di atas 30 detik — tetap dipakai, tapi 10–30 detik biasanya paling bagus.".to_string())
+    } else {
+        None
+    };
+    let meta = serde_json::json!({
+        "name": name,
+        "transcript": transcript.filter(|t| !t.trim().is_empty()),
+        "created": chrono::Local::now().format("%Y-%m-%d").to_string(),
+        "duration_s": (duration * 100.0).round() / 100.0,
+        "default": false,
+    });
+    std::fs::write(dir.join("meta.json"), meta.to_string())
+        .map_err(|e| format!("Gagal menyimpan data suara: {e}"))?;
+    Ok(serde_json::json!({
+        "slug": slug, "name": name, "duration_s": duration, "warning": warning,
+        "ref_path": dst.to_string_lossy(),
+    }))
+}
+
+#[tauri::command]
+pub fn delete_voice(slug: String) -> Result<(), String> {
+    let meta: serde_json::Value = std::fs::read_to_string(
+        voices_dir().join(&slug).join("meta.json"))
+        .ok().and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if meta.get("default").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Err("Suara utama tidak bisa dihapus.".into());
+    }
+    if slug.is_empty() || !slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Nama suara tidak valid.".into());
+    }
+    let dir = voices_dir().join(&slug);
+    if !dir.exists() {
+        return Err("Suara tidak ditemukan.".into());
+    }
+    std::fs::remove_dir_all(&dir).map_err(|e| format!("Gagal menghapus suara: {e}"))
+}
+
+
+// ---------- Fitur v0.3.0: kamus, profil custom, antrean, export, musik,
+// rekam suara, transkrip, notifikasi, API lokal ----------
+
+#[tauri::command]
+pub fn start_recording(state: State<AppState>) -> Result<String, String> {
+    let mut guard = state.recording.lock().unwrap();
+    if guard.is_some() {
+        return Err("Rekaman sudah berjalan.".into());
+    }
+    let dir = base_dir().join("recordings");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let out = dir.join(format!("rekaman-{stamp}.wav"));
+    // Mikrofon bawaan MacBook; fallback device audio pertama.
+    let mut last_err = String::new();
+    for device in [":MacBook Pro Microphone", ":0"] {
+        match Command::new(ffmpeg_bin())
+            .args(["-y", "-v", "error", "-f", "avfoundation", "-i", device,
+                   "-ar", "48000", "-ac", "1"])
+            .arg(&out)
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => {
+                *guard = Some((child, out.clone()));
+                return Ok(out.to_string_lossy().to_string());
+            }
+            Err(e) => last_err = e.to_string(),
+        }
+    }
+    Err(format!("Gagal mulai rekam: {last_err}. Pastikan izin Mikrofon untuk NaraSuara aktif di Pengaturan macOS > Privasi & Keamanan > Mikrofon."))
+}
+
+#[tauri::command]
+pub fn stop_recording(state: State<AppState>) -> Result<serde_json::Value, String> {
+    let taken = state.recording.lock().unwrap().take();
+    let (mut child, out) = taken.ok_or("Tidak ada rekaman yang berjalan.")?;
+    // ffmpeg berhenti rapi dengan 'q' di stdin
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(b"q");
+        let _ = stdin.flush();
+    }
+    let _ = child.wait();
+    if !out.exists() {
+        return Err("Rekaman gagal tersimpan. Cek izin Mikrofon di Pengaturan macOS.".into());
+    }
+    let dur = probe_duration(&out).unwrap_or(0.0);
+    // Deteksi rekaman bisu (izin mikrofon belum diberikan biasanya -91 dB).
+    if let Ok(vol) = Command::new(ffmpeg_bin())
+        .args(["-i"]).arg(&out)
+        .args(["-af", "volumedetect", "-f", "null", "-"])
+        .output()
+    {
+        let err = String::from_utf8_lossy(&vol.stderr);
+        for line in err.lines() {
+            if line.contains("mean_volume:") {
+                if let Some(v) = line.split(':').last()
+                    .and_then(|x| x.trim().trim_end_matches(" dB").parse::<f64>().ok())
+                {
+                    if v < -60.0 {
+                        return Err("Rekaman bisu — mikrofon tidak menangkap suara. Aktifkan izin Mikrofon untuk NaraSuara di Pengaturan macOS > Privasi & Keamanan > Mikrofon, lalu rekam lagi.".into());
+                    }
+                }
+            }
+        }
+    }
+    if dur < 0.5 {
+        return Err("Rekaman terlalu pendek / mikrofon tidak menangkap suara. Cek izin Mikrofon.".into());
+    }
+    Ok(serde_json::json!({
+        "path": out.to_string_lossy(), "duration_s": (dur * 100.0).round() / 100.0,
+    }))
+}
+
+/// Auto-transkrip sampel suara (mlx-whisper base, Bahasa Indonesia).
+#[tauri::command]
+pub async fn transcribe_audio(path: String) -> Result<serde_json::Value, String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("File audio tidak ditemukan.".into());
+    }
+    let python = base_dir().join("ane-env/bin/python");
+    if !python.exists() {
+        return Err("Engine ANE belum terpasang (ane-env tidak ditemukan).".into());
+    }
+    let script = r#"
+import json, sys
+import mlx_whisper
+r = mlx_whisper.transcribe(sys.argv[1], path_or_hf_repo="mlx-community/whisper-base-mlx", language="id")
+print(json.dumps({"text": (r.get("text") or "").strip()}, ensure_ascii=False))
+"#;
+    let p2 = p.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        Command::new(&python).env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin").args(["-c", script]).arg(&p2).output()
+    }).await.map_err(|e| format!("Transkrip terputus: {e}"))?
+        .map_err(|e| format!("Gagal menjalankan transkrip: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let tail: String = err.lines().rev().take(2).collect::<Vec<_>>()
+            .into_iter().rev().collect::<Vec<_>>().join(" ");
+        return Err(format!("Auto-transkrip gagal: {tail}"));
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let last = stdout.lines().rev().find(|l| l.trim_start().starts_with('{'))
+        .ok_or("Hasil transkrip tidak terbaca.")?;
+    let v: serde_json::Value = serde_json::from_str(last)
+        .map_err(|_| "Hasil transkrip tidak terbaca.".to_string())?;
+    Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_slugify() {
+        assert_eq!(slugify("Suara Ricky 01"), "suara-ricky-01");
+        assert_eq!(slugify("  ---Hello, World!---  "), "hello-world");
+    }
+}
+
+

@@ -1,108 +1,13 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const { normalizeNumbers, parseScenes, applyDictionary } = window.SuaraNormalize;
+const { PROFILES, CONTROL_UI, ENGINE_LABEL, DICT_SEED, TEMPLATES } = window.NaraData;
+const { STRINGS } = window.NaraI18n;
 
 const $ = (id) => document.getElementById(id);
 let dictionary = [];
 
 // ---------------- Profil Channel ----------------
-const PROFILES = {
-  umum: {
-    label: "Umum (Indonesia)", lang: "id",
-    defaultControl: "clear neutral Indonesian narration, natural pace",
-    styles: [
-      { role: "hook", label: "Hook penasaran & sedikit cepat", control: "curious, slightly faster, engaging tone" },
-      { role: "explanation", label: "Penjelasan tenang", control: "calm, clear explanation, steady pace" },
-      { role: "numbers", label: "Hitungan tegas, jeda di angka", control: "firm and clear, slight pauses around numbers" },
-      { role: "closing", label: "Penutup meyakinkan", control: "confident, convincing closing tone" },
-      { role: "energy", label: "Semangat", control: "energetic, upbeat, enthusiastic" },
-      { role: "relaxed", label: "Santai", control: "relaxed, friendly, conversational" },
-    ],
-    example: `[Hook] Kenapa kebanyakan orang gagal konsisten membuat konten?
-
-[Isi] Bukan karena tidak punya ide, tapi karena menunggu semuanya sempurna. Padahal satu video sederhana yang selesai jauh lebih berharga daripada sepuluh rencana yang tidak pernah jalan.
-
-[Hitungan] Kalau kamu upload 3 video per minggu, dalam 1 tahun ada 156 video. Dari situ, cukup 20% yang meledak untuk mengubah channel kamu.
-
-[Penutup] Jadi mulai dari video berikutnya. Selesai dulu, sempurna belakangan.`,
-  },
-  mental: {
-    label: "Mental Dagang", lang: "id",
-    defaultControl: "confident Indonesian business narration, clear and firm",
-    styles: [
-      { role: "hook", label: "Hook penasaran & sedikit cepat", control: "curious, slightly faster, engaging tone" },
-      { role: "explanation", label: "Penjelasan tenang", control: "calm, clear explanation, steady pace" },
-      { role: "numbers", label: "Hitungan tegas, jeda di angka", control: "firm and clear, slight pauses around numbers" },
-      { role: "closing", label: "Penutup meyakinkan", control: "confident, convincing closing tone" },
-      { role: "energy", label: "Semangat", control: "energetic, upbeat, enthusiastic" },
-      { role: "relaxed", label: "Santai", control: "relaxed, friendly, conversational" },
-    ],
-    example: `[Hook] Modal Rp500.000 bisa jadi untung jutaan? Ini hitungan jualan es teh yang jarang dibahas.
-
-[Hitungan] Harga jual Rp5.000 per cup. Modal per cup sekitar Rp2.000, jadi laba kotornya Rp3.000 per cup.
-
-[Hitungan] Kalau sehari laku 100 cup, omzetnya Rp500.000 dan laba kotornya Rp300.000. Sebulan bisa Rp9.000.000 sebelum biaya lain.
-
-[Penutup] Kuncinya bukan modal besar, tapi lokasi ramai dan rasa yang konsisten. Mulai kecil, hitung terus.`,
-  },
-  cerita: {
-    label: "Cerita & Horor", lang: "id",
-    defaultControl: "slow, tense, low-energy Indonesian storytelling, quiet and eerie",
-    styles: [
-      { role: "hook", label: "Pembuka tegang", control: "slow, tense opening, low quiet voice, building dread" },
-      { role: "explanation", label: "Narasi pelan", control: "slow calm narration, soft voice, long pauses" },
-      { role: "climax", label: "Klimaks", control: "tense and urgent, breathless, fear rising" },
-      { role: "numbers", label: "Detail pelan & jelas", control: "very slow and clear, whispering details" },
-      { role: "closing", label: "Penutup menggantung", control: "quiet, haunting closing, trailing off slowly" },
-      { role: "relaxed", label: "Bisik dekat", control: "close whisper, intimate, very quiet" },
-    ],
-    example: `[Hook] Jam dua belas malam, dan suara ketukan itu datang lagi dari pintu belakang.
-
-[Isi] Aku tinggal sendirian di rumah kontrakan itu. Semua pintu sudah kukunci. Tapi ketukannya tidak berhenti, tiga kali, selalu tiga kali, lalu diam.
-
-[Isi] Malam ketiga, aku memberanikan diri mengintip dari celah jendela. Tidak ada siapa-siapa. Hanya bekas kaki basah di lantai teras, mengarah masuk, bukan keluar.
-
-[Penutup] Sampai sekarang aku tidak tahu siapa yang mengetuk. Yang kutahu, sejak malam itu, aku tidak pernah tidur dengan lampu mati.`,
-  },
-  edukasi: {
-    label: "Edukasi", lang: "id",
-    defaultControl: "warm, clear, patient Indonesian teaching voice",
-    styles: [
-      { role: "hook", label: "Pembuka ramah", control: "warm friendly opening, inviting tone" },
-      { role: "explanation", label: "Penjelasan sabar", control: "patient clear explanation, gentle pace" },
-      { role: "numbers", label: "Contoh & angka, pelan", control: "slow and clear, emphasizing each number" },
-      { role: "closing", label: "Penutup menyemangati", control: "encouraging warm closing" },
-      { role: "energy", label: "Semangat", control: "cheerful, energetic, encouraging" },
-      { role: "relaxed", label: "Santai", control: "relaxed, friendly, conversational" },
-    ],
-    example: `[Hook] Halo teman-teman, hari ini kita belajar penjumlahan dengan cara yang seru.
-
-[Isi] Kalau kita punya 12 kelereng lalu ditambah 8 kelereng lagi, kita hitung pelan-pelan ya. Dua belas, tiga belas, sampai dua puluh.
-
-[Hitungan] Jadi 12 ditambah 8 sama dengan 20. Gampang, kan? Coba sekarang 25 ditambah 15, jawabannya 40.
-
-[Penutup] Hebat, kalian sudah bisa. Besok kita lanjut ke pengurangan, tetap semangat belajar.`,
-  },
-  english: {
-    label: "English Narration", lang: "en",
-    defaultControl: "clear neutral English narration, natural pace",
-    styles: [
-      { role: "hook", label: "Hook, curious & upbeat", control: "curious, slightly faster, engaging tone" },
-      { role: "explanation", label: "Calm explanation", control: "calm, clear explanation, steady pace" },
-      { role: "numbers", label: "Numbers, firm with pauses", control: "firm and clear, slight pauses around numbers" },
-      { role: "closing", label: "Confident closing", control: "confident, convincing closing tone" },
-      { role: "energy", label: "Energetic", control: "energetic, upbeat, enthusiastic" },
-      { role: "relaxed", label: "Relaxed", control: "relaxed, friendly, conversational" },
-    ],
-    example: `[Hook] This old wheelbarrow was headed for the trash. Watch what it becomes.
-
-[Isi] First, we clean the rust and give it a fresh coat of paint. Then we drill drainage holes in the bottom so the plants do not drown.
-
-[Hitungan] The whole project costs under Rp150.000, and it holds 20 liters of soil, enough for six herb plants.
-
-[Penutup] One afternoon, one rescued wheelbarrow, and a herb garden you can move anywhere.`,
-  },
-};
 
 let profileKey = localStorage.getItem("narasuara-profile") || localStorage.getItem("suara-profile") || "umum";
 if (!PROFILES[profileKey]) profileKey = "umum";
@@ -141,11 +46,32 @@ document.querySelectorAll("#engine-segmented button").forEach((btn) => {
 renderEngineSegmented();
 updateEngineNote();
 
+function renderStyleChips() {
+  const wrap = $("style-chips");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  const cur = $("control").value.trim();
+  for (const st of profile().styles || []) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip" + (cur === st.control ? " active" : "");
+    btn.textContent = st.label;
+    btn.title = st.control;
+    btn.addEventListener("click", () => {
+      $("control").value = $("control").value.trim() === st.control ? "" : st.control;
+      renderStyleChips();
+    });
+    wrap.appendChild(btn);
+  }
+}
+
 profileSel.addEventListener("change", () => {
   profileKey = profileSel.value;
   localStorage.setItem("narasuara-profile", profileKey);
+  renderStyleChips();
   renderScenes(); // refresh style labels/controls + normalization language
 });
+renderStyleChips();
 
 // ---------------- Tabs ----------------
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -164,8 +90,8 @@ document.querySelectorAll(".tab").forEach((btn) => {
       riwayat: [t("nav_history"), t("page_history_sub")],
       pengaturan: [t("nav_settings"), t("page_settings_sub")],
     };
-    const [t, sub] = PAGE[btn.dataset.tab] || PAGE.biasa;
-    $("page-title").textContent = t;
+    const [title, sub] = PAGE[btn.dataset.tab] || PAGE.biasa;
+    $("page-title").textContent = title;
     $("page-sub").textContent = sub;
     if (btn.dataset.tab === "riwayat") refreshHistory();
   });
@@ -307,11 +233,6 @@ function updateCount() {
 textEl.addEventListener("input", updateCount);
 updateCount();
 
-const CONTROL_UI = {
-  clone: { label: "Gaya bicara (opsional)", ph: "mis. sedikit lebih cepat, nada ceria", show: true },
-  ultimate: { label: "Gaya bicara (opsional)", ph: "mis. sedikit lebih cepat, nada ceria", show: true },
-  design: { label: "Deskripsi suara", ph: "mis. suara pria Indonesia dewasa, hangat, tempo sedang", show: true },
-};
 document.querySelectorAll(".mode").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".mode").forEach((b) => b.classList.remove("active"));
@@ -536,19 +457,29 @@ async function refreshHistory() {
     expLufs.title = "Export WAV ternormalisasi -16 LUFS";
     expLufs.addEventListener("click", () => exportAudio(it.path, "wav", true));
     li.append(expMp3, expLufs);
-    if (it.dir) {
-      const open = document.createElement("button");
-      open.className = "ghost";
-      open.textContent = "Folder";
-      open.addEventListener("click", () => invoke("open_outputs_folder", { path: it.dir }));
-      li.appendChild(open);
-    }
+    const open = document.createElement("button");
+    open.className = "ghost";
+    open.textContent = it.dir ? "Folder" : "Finder";
+    open.title = "Tampilkan di Finder";
+    open.addEventListener("click", () => invoke("open_outputs_folder", { path: it.dir || it.path }));
+    const del = document.createElement("button");
+    del.className = "ghost danger-text";
+    del.textContent = "Hapus";
+    del.title = "Hapus file hasil ini";
+    del.addEventListener("click", async () => {
+      try {
+        await invoke("delete_output", { path: it.dir || it.path });
+        await refreshHistory();
+      } catch (err) {
+        setStatus("Gagal menghapus: " + err);
+      }
+    });
+    li.append(open, del);
     ul.appendChild(li);
   }
 }
 
 // ---------------- Status worker & pintasan ----------------
-const ENGINE_LABEL = { ane: "Tercepat · ANE", fast: "Cepat · Rust/Metal", pytorch: "Kualitas Maksimum · PyTorch" };
 async function refreshWorkerStatus() {
   try {
     const st = await invoke("worker_status");
@@ -589,84 +520,6 @@ refreshHistory();
 // ============================================================
 
 // ---------------- i18n ID/EN ----------------
-const STRINGS = {
-  id: {
-    tagline: "Studio clone suara lokal untuk Mac", profile: "Profil Channel",
-    local_note: "lokal, tanpa internet",
-    nav_text: "Teks Biasa", nav_script: "Naskah Video", nav_voices: "Kelola Suara",
-    nav_queue: "Antrean", nav_dict: "Kamus Pengucapan", nav_history: "Riwayat",
-    nav_settings: "Pengaturan",
-    page_text_sub: "Tulis teks, pilih suara dan gaya, lalu generate. ⌘+Enter untuk generate cepat.",
-    page_script_sub: "Bagi naskah per scene — tiap scene bisa beda gaya dan beda suara.",
-    page_voices_sub: "Pustaka suara lokalmu. Clone hanya suara dengan izin pemiliknya.",
-    page_queue_sub: "Job generate berurutan, tersimpan, dengan notifikasi macOS.",
-    page_dict_sub: "Kata yang sering salah dibaca, dibetulkan sekali untuk selamanya.",
-    page_history_sub: "Hasil generate terakhir, siap diputar ulang atau dibuka foldernya.",
-    page_settings_sub: "Bahasa, profil custom, dan API lokal untuk integrasi.",
-    generate: "Generate suara", add_queue: "+ Antrean",
-    use_template: "Pakai Template", import_script: "Import .txt/.md",
-    split_scenes: "Bagi per Scene", example_script: "Contoh Naskah",
-    generate_all: "Generate Semua Scene",
-    scene_files_note: "File per-scene + subtitle naskah.srt sudah siap di folder hasil untuk editing video.",
-    music_label: "Musik latar (ducking otomatis saat narasi bicara)",
-    pick_music: "Pilih Musik…", no_music: "Belum ada musik dipilih",
-    music_volume: "Volume musik", mix_music: "Campur Musik",
-    pick_file: "Pilih File…", record: "● Rekam", auto_transcript: "Auto-transkrip",
-    add_voice: "Tambah Suara",
-    queue_note: "Job diproses berurutan satu per satu. Antrean tersimpan dan dilanjutkan otomatis setelah app dibuka lagi. Notifikasi macOS muncul tiap job selesai.",
-    queue_empty_t: "Antrean kosong.",
-    queue_empty_s: "Tambahkan job dari Teks Biasa atau Naskah Video dengan tombol “+ Antrean”.",
-    queue_clear: "Bersihkan yang selesai",
-    dict_note: "Kata/frasa di kiri akan dibacakan seperti tulisan di kanan, di semua mode dan profil. Cocok untuk nama, singkatan, dan istilah asing.",
-    dict_word: "Kata / frasa", dict_spoken: "Dibacakan sebagai", dict_add: "Tambah ke Kamus",
-    settings_lang: "Bahasa antarmuka", settings_profile: "Profil Channel custom",
-    custom_profile_note: "Simpan gaya profil yang sedang aktif sebagai profil custom dengan nama sendiri, lalu ubah teks gayanya sesuai kebutuhan channel-mu.",
-    custom_profile_name: "Nama profil custom", custom_profile_control: "Gaya bawaan (control)",
-    save_profile: "Simpan Profil Custom", delete_profile: "Hapus Profil Custom Aktif",
-    settings_api: "API lokal (Tayang Studio / otomasi)",
-    api_note: "Server HTTP hanya di 127.0.0.1, mati secara bawaan. Aktifkan untuk integrasi Tayang Studio atau script lain. Semua endpoint kecuali /health butuh token.",
-    regen_scene: "Generate Ulang Scene",
-    regen_scene_title: "Generate ulang scene ini saja (versi lama disimpan sebagai .prev.wav)",
-  },
-  en: {
-    tagline: "Local voice-cloning studio for Mac", profile: "Channel Profile",
-    local_note: "local, no internet needed",
-    nav_text: "Plain Text", nav_script: "Video Script", nav_voices: "Voices",
-    nav_queue: "Queue", nav_dict: "Pronunciation Dictionary", nav_history: "History",
-    nav_settings: "Settings",
-    page_text_sub: "Write text, pick a voice and style, then generate. ⌘+Enter to generate.",
-    page_script_sub: "Split a script into scenes — each scene can have its own style and voice.",
-    page_voices_sub: "Your local voice library. Only clone voices with the owner's permission.",
-    page_queue_sub: "Sequential generate jobs, persisted, with macOS notifications.",
-    page_dict_sub: "Fix words that are often misread, once and for all.",
-    page_history_sub: "Your latest results, ready to replay or open in Finder.",
-    page_settings_sub: "Language, custom profiles, and the local API for integrations.",
-    generate: "Generate voice", add_queue: "+ Queue",
-    use_template: "Use Template", import_script: "Import .txt/.md",
-    split_scenes: "Split into Scenes", example_script: "Example Script",
-    generate_all: "Generate All Scenes",
-    scene_files_note: "Per-scene files + naskah.srt subtitles are ready in the output folder for video editing.",
-    music_label: "Background music (auto-ducking under narration)",
-    pick_music: "Pick Music…", no_music: "No music selected",
-    music_volume: "Music volume", mix_music: "Mix Music",
-    pick_file: "Pick File…", record: "● Record", auto_transcript: "Auto-transcribe",
-    add_voice: "Add Voice",
-    queue_note: "Jobs run one by one. The queue is saved and resumes automatically when the app reopens. A macOS notification appears as each job finishes.",
-    queue_empty_t: "Queue is empty.",
-    queue_empty_s: "Add jobs from Plain Text or Video Script with the “+ Queue” button.",
-    queue_clear: "Clear finished",
-    dict_note: "The word/phrase on the left is spoken as written on the right, in every mode and profile. Great for names, abbreviations, and foreign terms.",
-    dict_word: "Word / phrase", dict_spoken: "Spoken as", dict_add: "Add to Dictionary",
-    settings_lang: "Interface language", settings_profile: "Custom Channel Profile",
-    custom_profile_note: "Save the currently active profile styles as your own custom profile, then tweak the style text for your channel.",
-    custom_profile_name: "Custom profile name", custom_profile_control: "Default style (control)",
-    save_profile: "Save Custom Profile", delete_profile: "Delete Active Custom Profile",
-    settings_api: "Local API (Tayang Studio / automation)",
-    api_note: "HTTP server on 127.0.0.1 only, off by default. Enable it for Tayang Studio or other scripts. Every endpoint except /health needs the token.",
-    regen_scene: "Regenerate Scene",
-    regen_scene_title: "Regenerate only this scene (old version kept as .prev.wav)",
-  },
-};
 let lang = localStorage.getItem("narasuara-lang") || "id";
 if (!STRINGS[lang]) lang = "id";
 function t(key) { return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.id[key] || key; }
@@ -689,12 +542,6 @@ document.querySelectorAll("#lang-segmented button").forEach((btn) => {
 });
 
 // ---------------- Kamus pengucapan ----------------
-const DICT_SEED = [
-  { word: "AI", spoken: "e ai" },
-  { word: "YouTube", spoken: "yutub" },
-  { word: "WhatsApp", spoken: "watsap" },
-  { word: "online", spoken: "onlain" },
-];
 async function loadDictionary() {
   const saved = await invoke("store_get", { name: "dictionary" });
   dictionary = Array.isArray(saved) ? saved : DICT_SEED;
@@ -764,43 +611,6 @@ $("dict-import").addEventListener("click", async () => {
 });
 
 // ---------------- Template naskah + profil custom ----------------
-const TEMPLATES = {
-  "hook-isi-cta": { label: "Hook – Isi – CTA", text: `[Hook] Tulis kalimat pembuka yang membuat penonton berhenti scroll di sini.
-
-[Isi] Jelaskan inti materinya di scene ini. Satu ide per scene, bahasa sederhana.
-
-[Isi] Tambahkan contoh nyata atau bukti pendukung di scene ini.
-
-[Penutup] Tutup dengan ajakan bertindak: follow, komentar, atau tonton video berikutnya.` },
-  cerita: { label: "Cerita / Storytelling", text: `[Hook] Mulai dari momen paling menegangkan atau membingungkan.
-
-[Isi] Ceritakan latar dan tokohnya pelan-pelan, bangun rasa penasaran.
-
-[Isi] Naikkan konfliknya: masalah makin besar, pilihan makin sulit.
-
-[Penutup] Akhiri dengan twist atau pelajaran yang menggantung di kepala penonton.` },
-  edukasi: { label: "Edukasi / Tutorial", text: `[Hook] Halo, hari ini kita belajar topik baru dengan cara yang gampang.
-
-[Isi] Langkah pertama dijelaskan di sini, pelan dan jelas.
-
-[Hitungan] Beri contoh dengan angka supaya mudah diikuti.
-
-[Penutup] Rangkum pelajarannya dan semangati penonton untuk mencoba.` },
-  review: { label: "Review Produk", text: `[Hook] Produk ini katanya bisa menyelesaikan masalah yang sering kita alami. Beneran?
-
-[Isi] Kesan pertama dan cara pakainya dijelaskan di scene ini.
-
-[Hitungan] Sebutkan harga dan perbandingan nilainya dengan alternatif lain.
-
-[Penutup] Kesimpulan jujur: untuk siapa produk ini cocok, dan untuk siapa tidak.` },
-  berita: { label: "Berita / Info Cepat", text: `[Hook] Kabar terbaru hari ini, simak ringkasannya.
-
-[Isi] Fakta utama pertama disampaikan singkat dan jelas.
-
-[Isi] Fakta pendukung dan konteksnya di scene ini.
-
-[Penutup] Itulah ringkasannya. Pantau terus untuk update berikutnya.` },
-};
 const templateSel = $("template-select");
 for (const [key, tpl] of Object.entries(TEMPLATES)) {
   const opt = document.createElement("option");
@@ -1179,6 +989,47 @@ $("api-toggle").addEventListener("click", async () => {
     });
     await refreshApiStatus();
   } catch (err) { setStatus(String(err)); }
+});
+
+// ---------------- Drag & drop file (.txt/.md & audio) ----------------
+const scriptBox = $("script");
+scriptBox.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  scriptBox.closest(".composer")?.classList.add("drop-active");
+});
+scriptBox.addEventListener("dragleave", () => {
+  scriptBox.closest(".composer")?.classList.remove("drop-active");
+});
+scriptBox.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  scriptBox.closest(".composer")?.classList.remove("drop-active");
+  const file = e.dataTransfer?.files?.[0];
+  if (!file || !/\.(txt|md)$/i.test(file.name)) return;
+  scriptBox.value = await file.text();
+  splitScenes();
+  setStatus(`Naskah dimuat dari ${file.name}.`);
+});
+
+listen("tauri://drag-drop", async (e) => {
+  const paths = e.payload?.paths || [];
+  if (!paths.length) return;
+  const p = paths[0];
+  if (/\.(txt|md)$/i.test(p)) {
+    try {
+      const txt = await invoke("read_text_file", { path: p });
+      $("script").value = txt;
+      document.querySelector('.tab[data-tab="naskah"]')?.click();
+      splitScenes();
+      setStatus(`Naskah dimuat dari ${p.split("/").pop()}.`);
+    } catch (err) {
+      setStatus("Gagal memuat naskah: " + err);
+    }
+  } else if (/\.(wav|mp3|m4a|flac|ogg)$/i.test(p)) {
+    pickedFile = p;
+    $("picked-name").textContent = p.split("/").pop();
+    document.querySelector('.tab[data-tab="suara"]')?.click();
+    setStatus(`Rekaman referensi dipilih: ${p.split("/").pop()}.`);
+  }
 });
 
 // ---------------- Init fitur ----------------

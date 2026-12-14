@@ -3,10 +3,29 @@ name: Build macOS app
 on:
   workflow_dispatch:
   push:
+    branches: ["main"]
     tags: ["v*"]
+  pull_request:
 
 jobs:
+  test:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: JS tests
+        run: node --test tests/normalize.test.mjs
+      - name: Python worker tests
+        run: python3 -m unittest discover -s tests -p "test_*.py"
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
   build:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4

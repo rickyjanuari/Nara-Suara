@@ -28,7 +28,7 @@ echo "NaraSuara setup — engine: $ENGINE, data dir: $DATA_DIR"
 [ -n "$PYTHON_BIN" ] || { echo "Python 3.12 tidak ditemukan. Install: brew install python@3.12"; exit 1; }
 
 run mkdir -p "$DATA_DIR/voices" "$DATA_DIR/outputs" "$DATA_DIR/bin"
-for w in worker.py ane_worker.py; do
+for w in worker_common.py worker.py ane_worker.py; do
   if [ -f "$DATA_DIR/$w" ]; then
     echo "Worker $w sudah ada — tidak ditimpa."
   else
