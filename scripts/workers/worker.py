@@ -42,6 +42,13 @@ def load_model():
         f.endswith((".safetensors", ".ckpt", ".pt")) for f in os.listdir(lora_dir)
     ):
         lora_kw["lora_weights_path"] = lora_dir
+        cfg_file = os.path.join(lora_dir, "lora_config.json")
+        if os.path.exists(cfg_file):
+            import json
+            from voxcpm.model.voxcpm import LoRAConfig
+            with open(cfg_file, encoding="utf-8") as cf:
+                raw_cfg = json.load(cf)
+            lora_kw["lora_config"] = LoRAConfig(**raw_cfg.get("lora_config", raw_cfg))
         wc.emit({"type": "status", "msg": "Memuat model VoxCPM2 + LoRA suara lokal…"})
 
     try:
