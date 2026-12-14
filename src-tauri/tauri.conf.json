@@ -31,13 +31,17 @@
     "macOS": {
       "minimumSystemVersion": "14.0",
       "signingIdentity": "-",
-      "infoPlist": "Info.plist"
+      "infoPlist": "Info.plist",
+      "entitlements": "Entitlements.plist"
     },
+    "externalBin": [
+      "binaries/mic-helper"
+    ],
     "targets": [
       "app"
     ]
   },
   "identifier": "com.rickyjanuari.narasuara",
   "productName": "NaraSuara",
-  "version": "0.6.0"
+  "version": "0.6.1"
 }

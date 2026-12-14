@@ -36,3 +36,6 @@ recordings/
 
 projects.json
 watch/
+
+# mic-helper hasil compile build.rs (dari mic-helper/main.swift)
+src-tauri/binaries/

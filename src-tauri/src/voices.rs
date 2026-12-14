@@ -241,6 +241,80 @@ pub fn delete_voice(slug: String) -> Result<(), String> {
 // ---------- Fitur v0.3.0: kamus, profil custom, antrean, export, musik,
 // rekam suara, transkrip, notifikasi, API lokal ----------
 
+
+// ---------- Rekam suara (mic-helper native AVFoundation) ----------
+//
+// Riwayat: perekaman lama memakai subprocess ffmpeg avfoundation. App
+// berjalan dengan hardened runtime TANPA entitlement audio-input, sehingga
+// macOS menolak akses mikrofon diam-diam dan ffmpeg menulis bisu digital
+// (-91 dB) tanpa prompt izin pernah muncul. Sekarang: entitlement
+// com.apple.security.device.audio-input (Entitlements.plist) + helper Swift
+// di dalam bundle (mic-helper) yang meminta izin lewat AVFoundation
+// sehingga prompt teratribusi ke NaraSuara. ffmpeg hanya fallback bila
+// helper tidak ada (mis. build non-macOS).
+
+/// Path mic-helper: di samping executable (bundle .app / target debug),
+/// atau hasil compile build.rs saat development.
+fn mic_helper_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let mut candidates = vec![dir.join("mic-helper")];
+    // target/<profile>/../../binaries/mic-helper-<triple> (dev)
+    if let Some(root) = dir.ancestors().nth(2) {
+        if let Ok(entries) = std::fs::read_dir(root.join("binaries")) {
+            for e in entries.flatten() {
+                if e.file_name().to_string_lossy().starts_with("mic-helper") {
+                    candidates.push(e.path());
+                }
+            }
+        }
+    }
+    candidates.into_iter().find(|c| c.exists())
+}
+
+/// Status izin mikrofon: authorized | denied | notDetermined | restricted | unknown.
+fn mic_status() -> String {
+    if let Some(helper) = mic_helper_path() {
+        if let Ok(out) = Command::new(helper).arg("status").output() {
+            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                if let Some(st) = v.get("status").and_then(|x| x.as_str()) {
+                    return st.to_string();
+                }
+            }
+        }
+    }
+    "unknown".into()
+}
+
+#[tauri::command]
+pub fn mic_permission_status() -> String {
+    mic_status()
+}
+
+/// Buka panel Privasi > Mikrofon di Pengaturan macOS.
+#[tauri::command]
+pub fn open_mic_settings() -> Result<(), String> {
+    Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        .status()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Rekaman dianggap bisu bila peak di bawah ambang ini (dBFS).
+/// Bisu digital akibat izin ditolak = -91 dB; suara pelan pun > -50 dB.
+pub fn is_silent_peak(peak_db: f64) -> bool {
+    peak_db < -60.0
+}
+
+fn silent_error() -> String {
+    if mic_status() == "denied" {
+        "Izin Mikrofon untuk NaraSuara ditolak macOS. Klik tombol \"Buka Pengaturan Mikrofon\", aktifkan NaraSuara, lalu rekam lagi.".into()
+    } else {
+        "Rekaman bisu — mikrofon tidak menangkap suara. Pastikan input yang benar aktif di Pengaturan macOS > Suara > Input, lalu rekam lagi.".into()
+    }
+}
+
 #[tauri::command]
 pub fn start_recording(state: State<AppState>) -> Result<String, String> {
     let mut guard = state.recording.lock().unwrap();
@@ -251,7 +325,54 @@ pub fn start_recording(state: State<AppState>) -> Result<String, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let out = dir.join(format!("rekaman-{stamp}.wav"));
-    // Mikrofon bawaan MacBook; fallback device audio pertama.
+
+    if let Some(helper) = mic_helper_path() {
+        let mut child = Command::new(&helper)
+            .arg("record").arg(&out)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Gagal menjalankan mic-helper: {e}"))?;
+        // Teruskan baris JSON helper lewat channel.
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        if let Some(stdout) = child.stdout.take() {
+            std::thread::spawn(move || {
+                use std::io::BufRead;
+                for line in std::io::BufReader::new(stdout).lines() {
+                    match line {
+                        Ok(l) => { if tx.send(l).is_err() { break; } }
+                        Err(_) => break,
+                    }
+                }
+            });
+        }
+        // Tunggu event pertama: "started" (setelah user klik Allow bila
+        // prompt muncul) atau error denied. Maks 120 detik untuk prompt.
+        match rx.recv_timeout(std::time::Duration::from_secs(120)) {
+            Ok(line) => {
+                let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+                match v.get("event").and_then(|x| x.as_str()) {
+                    Some("started") => {
+                        *guard = Some((child, out.clone(), Some(rx)));
+                        return Ok(out.to_string_lossy().to_string());
+                    }
+                    _ if v.get("error").and_then(|x| x.as_str()) == Some("denied") => {
+                        let _ = child.wait();
+                        return Err(silent_error());
+                    }
+                    _ => {
+                        let _ = child.kill();
+                        return Err(format!("mic-helper gagal mulai: {line}"));
+                    }
+                }
+            }
+            Err(_) => {
+                let _ = child.kill();
+                return Err("mic-helper tidak merespons. Coba lagi; bila prompt izin muncul, klik Allow.".into());
+            }
+        }
+    }
+
+    // Fallback ffmpeg avfoundation (helper tidak tersedia).
     let mut last_err = String::new();
     for device in [":0", ":MacBook Pro Microphone"] {
         match Command::new(ffmpeg_bin())
@@ -265,7 +386,7 @@ pub fn start_recording(state: State<AppState>) -> Result<String, String> {
                 std::thread::sleep(std::time::Duration::from_millis(250));
                 match child.try_wait() {
                     Ok(None) => {
-                        *guard = Some((child, out.clone()));
+                        *guard = Some((child, out.clone(), None));
                         return Ok(out.to_string_lossy().to_string());
                     }
                     Ok(Some(_)) => {
@@ -285,44 +406,75 @@ pub fn start_recording(state: State<AppState>) -> Result<String, String> {
 #[tauri::command]
 pub fn stop_recording(state: State<AppState>) -> Result<serde_json::Value, String> {
     let taken = state.recording.lock().unwrap().take();
-    let (mut child, out) = taken.ok_or("Tidak ada rekaman yang berjalan.")?;
-    let pid = child.id();
-    // ffmpeg berhenti rapi dengan 'q' di stdin + SIGINT
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"q\n");
-        let _ = stdin.flush();
+    let (mut child, out, rx) = taken.ok_or("Tidak ada rekaman yang berjalan.")?;
+    let mut peak_db: Option<f64> = None;
+    if let Some(rx) = rx {
+        // mic-helper: perintah stop via stdin, tunggu event done + peak.
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(b"stop
+");
+            let _ = stdin.flush();
+        }
+        if let Ok(line) = rx.recv_timeout(std::time::Duration::from_secs(10)) {
+            let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            peak_db = v.get("peak_db").and_then(|x| x.as_f64());
+        }
+        let _ = child.wait();
+    } else {
+        // ffmpeg: berhenti rapi dengan 'q' di stdin + SIGINT.
+        let pid = child.id();
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(b"q
+");
+            let _ = stdin.flush();
+        }
+        let _ = Command::new("/bin/kill").args(["-INT", &pid.to_string()]).status();
+        let _ = child.wait();
     }
-    let _ = Command::new("/bin/kill").args(["-INT", &pid.to_string()]).status();
-    let _ = child.wait();
     if !out.exists() {
         return Err("Rekaman gagal tersimpan. Cek izin Mikrofon di Pengaturan macOS.".into());
     }
     let dur = probe_duration(&out).unwrap_or(0.0);
-    // Deteksi rekaman bisu (izin mikrofon belum diberikan biasanya -91 dB).
-    if let Ok(vol) = Command::new(ffmpeg_bin())
-        .args(["-i"]).arg(&out)
-        .args(["-af", "volumedetect", "-f", "null", "-"])
-        .output()
-    {
-        let err = String::from_utf8_lossy(&vol.stderr);
-        for line in err.lines() {
-            if line.contains("mean_volume:") {
-                if let Some(v) = line.split(':').last()
-                    .and_then(|x| x.trim().trim_end_matches(" dB").parse::<f64>().ok())
-                {
-                    if v < -60.0 {
-                        return Err("Rekaman bisu — mikrofon tidak menangkap suara. Aktifkan izin Mikrofon untuk NaraSuara di Pengaturan macOS > Privasi & Keamanan > Mikrofon, lalu rekam lagi.".into());
-                    }
+    // Deteksi bisu dari peak sebenarnya; fallback volumedetect ffmpeg.
+    if peak_db.is_none() {
+        if let Ok(vol) = Command::new(ffmpeg_bin())
+            .args(["-i"]).arg(&out)
+            .args(["-af", "volumedetect", "-f", "null", "-"])
+            .output()
+        {
+            let err = String::from_utf8_lossy(&vol.stderr);
+            for line in err.lines() {
+                if line.contains("max_volume:") {
+                    peak_db = line.split(':').last()
+                        .and_then(|x| x.trim().trim_end_matches(" dB").parse::<f64>().ok());
                 }
             }
         }
     }
+    if let Some(peak) = peak_db {
+        if is_silent_peak(peak) {
+            return Err(silent_error());
+        }
+    }
     if dur < 0.5 {
-        return Err("Rekaman terlalu pendek / mikrofon tidak menangkap suara. Cek izin Mikrofon.".into());
+        return Err("Rekaman terlalu pendek. Rekam minimal beberapa detik.".into());
     }
     Ok(serde_json::json!({
         "path": out.to_string_lossy(), "duration_s": (dur * 100.0).round() / 100.0,
+        "peak_db": peak_db,
     }))
+}
+
+#[cfg(test)]
+mod mic_tests {
+    use super::is_silent_peak;
+    #[test]
+    fn silent_detection() {
+        assert!(is_silent_peak(-91.0)); // bisu digital, izin ditolak
+        assert!(is_silent_peak(-160.0));
+        assert!(!is_silent_peak(-45.0)); // suara pelan
+        assert!(!is_silent_peak(-12.0)); // suara normal
+    }
 }
 
 /// Auto-transkrip sampel suara (mlx-whisper base, Bahasa Indonesia).

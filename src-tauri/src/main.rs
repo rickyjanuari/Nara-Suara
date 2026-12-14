@@ -66,6 +66,8 @@ fn main() {
             workers::regenerate_scene,
             voices::start_recording,
             voices::stop_recording,
+            voices::mic_permission_status,
+            voices::open_mic_settings,
             voices::transcribe_audio,
             api::api_status,
             api::api_set_enabled,

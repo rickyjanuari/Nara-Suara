@@ -226,6 +226,13 @@ Butuh Node, Rust stable, dan Xcode Command Line Tools. Engine Cepat
   dinotarisasi Apple karena butuh Apple Developer ID), jadi macOS bisa
   memperingatkan saat pertama dibuka. Klik kanan → Open, atau perintah
   `xattr` di bagian Install.
+- **Rekaman bisu / izin Mikrofon** — klik Rekam di Kelola Suara; bila
+  macOS menampilkan prompt, klik **Allow**. Bila izin pernah ditolak,
+  tombol **Buka Pengaturan Mikrofon** muncul di app — aktifkan NaraSuara
+  di Pengaturan > Privasi & Keamanan > Mikrofon. Karena app
+  ditandatangani ad-hoc, macOS bisa meminta izin lagi setelah update;
+  bila prompt tidak muncul sama sekali, reset izin lalu rekam lagi:
+  `tccutil reset Microphone com.rickyjanuari.narasuara`.
 - **Engine tidak ditemukan** — jalankan `scripts/setup.sh` untuk engine itu,
   pastikan folder data tidak terhapus.
 - **Generate sangat lambat / swap besar** — pastikan tidak ada generate lain

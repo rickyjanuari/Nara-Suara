@@ -21,7 +21,7 @@ pub struct AppState {
     worker_last_activity: Mutex<Option<Instant>>,
     ane_last_activity: Mutex<Option<Instant>>,
     pub idle_unload_secs: u64,
-    pub recording: Mutex<Option<(Child, PathBuf)>>,
+    pub recording: Mutex<Option<(Child, PathBuf, Option<std::sync::mpsc::Receiver<String>>)>>,
     pub api_running: std::sync::atomic::AtomicBool,
 }
 

@@ -925,10 +925,19 @@ async function regenerateScene(i) {
 let recording = false;
 let recordStarted = 0;
 let recordTimer = null;
+$("mic-settings-btn").addEventListener("click", () =>
+  invoke("open_mic_settings").catch((err) => setStatus(String(err))));
 $("record-btn").addEventListener("click", async () => {
   if (!recording) {
     try {
+      const perm = await invoke("mic_permission_status").catch(() => "unknown");
+      if (perm === "denied" || perm === "restricted") {
+        $("mic-settings-btn").hidden = false;
+        setStatus(t("mic_denied"));
+        return;
+      }
       await invoke("start_recording");
+      $("mic-settings-btn").hidden = true;
       recording = true;
       recordStarted = Date.now();
       $("record-btn").textContent = lang === "en" ? "■ Stop" : "■ Berhenti";
@@ -938,7 +947,10 @@ $("record-btn").addEventListener("click", async () => {
       }, 250);
       setStatus(lang === "en" ? "Recording… read 10–30 seconds in your natural voice."
         : "Merekam… bacakan 10–30 detik dengan suara naturalmu.");
-    } catch (err) { setStatus(String(err)); }
+    } catch (err) {
+      if (/ditolak|denied|Mikrofon/i.test(String(err))) $("mic-settings-btn").hidden = false;
+      setStatus(String(err));
+    }
   } else {
     clearInterval(recordTimer);
     $("record-timer").textContent = "";
@@ -958,7 +970,10 @@ $("record-btn").addEventListener("click", async () => {
       setStatus(lang === "en"
         ? "Recording saved. Use Auto-transcribe, then Add Voice."
         : "Rekaman tersimpan. Klik Auto-transkrip, lalu Tambah Suara.");
-    } catch (err) { setStatus(String(err)); }
+    } catch (err) {
+      if (/ditolak|denied|bisu/i.test(String(err))) $("mic-settings-btn").hidden = false;
+      setStatus(String(err));
+    }
   }
 });
 $("transcribe-btn").addEventListener("click", async () => {
