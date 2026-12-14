@@ -52,7 +52,10 @@ const STRINGS = {
     settings_models: "Model Manager",
     models_note: "Ukuran engine/model di Mac ini. Hapus hanya komponen opsional; pustaka suara & hasil tidak bisa dihapus dari sini. Install ulang via scripts/setup.sh.",
     settings_update: "Cek Update",
-    update_note: "Bandingkan versi ini dengan GitHub Releases. Repo belum dipublish, jadi slug masih kosong dan tidak ada klaim update palsu.",
+    modal_cancel: "Batal", modal_ok: "Ya, lanjutkan", modal_delete: "Hapus",
+    confirm_title: "Konfirmasi", delete_voice_msg: "Hapus suara \"{name}\"? Folder suaranya akan dihapus permanen.",
+    voice_deleted: "Suara \"{name}\" dihapus.", delete_output_msg: "Hapus hasil \"{name}\"? File-nya akan dihapus permanen.",
+    update_note: "Bandingkan versi ini dengan GitHub Releases (rickyjanuari/Nara-Suara).",
   },
   en: {
     tagline: "Local voice-cloning studio for Mac", profile: "Channel Profile",
@@ -104,7 +107,11 @@ const STRINGS = {
     settings_models: "Model Manager",
     models_note: "Engine/model sizes on this Mac. Delete optional components only; voices & outputs cannot be deleted here. Reinstall via scripts/setup.sh.",
     settings_update: "Check for Updates",
-    update_note: "Compare this version with GitHub Releases. The repo is not published yet, so the slug is empty and there are no fake update claims.",
+    modal_cancel: "Cancel", modal_ok: "Yes, continue", modal_delete: "Delete",
+    confirm_title: "Confirm", delete_voice_msg: "Delete voice \"{name}\"? Its folder will be permanently deleted.",
+    voice_deleted: "Voice \"{name}\" deleted.", delete_output_msg: "Delete result \"{name}\"? Its files will be permanently deleted.",
+    page_dialog_sub: "Arrange a conversation between speakers (Speaker 1, Speaker 2, etc.) into one audio + SRT.",
+    update_note: "Compare this version with GitHub Releases (rickyjanuari/Nara-Suara).",
   },
 };
 

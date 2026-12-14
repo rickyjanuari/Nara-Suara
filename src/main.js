@@ -4,8 +4,52 @@ const { normalizeNumbers, parseScenes, applyDictionary, parseCsv } = window.Suar
 const { PROFILES, CONTROL_UI, ENGINE_LABEL, DICT_SEED, TEMPLATES } = window.NaraData;
 const { STRINGS } = window.NaraI18n;
 
+
 const $ = (id) => document.getElementById(id);
 let dictionary = [];
+
+// ---------------- Modal konfirmasi in-app ----------------
+// window.confirm()/prompt() adalah no-op di WKWebView Tauri (tidak ada
+// dialog plugin), jadi semua konfirmasi memakai modal ini. Bug lama:
+// tombol Hapus suara terlihat tidak berfungsi karena confirm() selalu
+// mengembalikan false tanpa menampilkan apa pun.
+function modalDialog({ title, message, okLabel, danger = false, input = false, placeholder = "" }) {
+  return new Promise((resolve) => {
+    const en = (localStorage.getItem("narasuara-lang") || "id") === "en";
+    const backdrop = $("modal-backdrop");
+    $("modal-title").textContent = title || (en ? "Confirm" : "Konfirmasi");
+    $("modal-message").textContent = message || "";
+    const inputEl = $("modal-input");
+    inputEl.hidden = !input;
+    inputEl.value = "";
+    inputEl.placeholder = placeholder;
+    const okBtn = $("modal-ok");
+    const cancelBtn = $("modal-cancel");
+    okBtn.textContent = okLabel || (en ? "Yes, continue" : "Ya, lanjutkan");
+    okBtn.className = danger ? "primary danger" : "primary";
+    cancelBtn.textContent = en ? "Cancel" : "Batal";
+    backdrop.hidden = false;
+    (input ? inputEl : okBtn).focus();
+    const done = (val) => {
+      backdrop.hidden = true;
+      okBtn.onclick = cancelBtn.onclick = backdrop.onclick = null;
+      document.removeEventListener("keydown", onKey, true);
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); done(input ? null : false); }
+      if (e.key === "Enter" && !input) { e.preventDefault(); done(true); }
+      if (e.key === "Enter" && input) { e.preventDefault(); done(inputEl.value); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    okBtn.onclick = () => done(input ? inputEl.value : true);
+    cancelBtn.onclick = () => done(input ? null : false);
+    backdrop.onclick = (e) => { if (e.target === backdrop) done(input ? null : false); };
+  });
+}
+const confirmDialog = (message, opts = {}) => modalDialog({ message, ...opts });
+const promptDialog = (message, placeholder = "") =>
+  modalDialog({ message, input: true, placeholder, okLabel: "OK" });
 
 // ---------------- Profil Channel ----------------
 
@@ -128,7 +172,11 @@ function setGenerating(on) {
   $("generate-scenes").disabled = on;
   $("stop").hidden = !on;
   $("stop-scenes").hidden = !on;
-  if (!on) updateEngineNote();
+  if (!on) {
+    updateEngineNote();
+    // Antrean yang ditambahkan saat generate manual berjalan harus lanjut.
+    try { processQueue(); } catch { /* antrean belum termuat */ }
+  }
   refreshWorkerStatus();
 }
 
@@ -219,10 +267,16 @@ function renderVoiceList() {
       del.className = "ghost danger-text";
       del.textContent = "Hapus";
       del.addEventListener("click", async () => {
-        if (!confirm(`Hapus suara "${v.name}"? Folder suaranya akan dihapus permanen.`)) return;
+        const okDel = await confirmDialog(
+          t("delete_voice_msg").replace("{name}", v.name),
+          { danger: true, okLabel: t("modal_delete") });
+        if (!okDel) return;
         try {
           await invoke("delete_voice", { slug: v.slug });
-          setStatus(`Suara "${v.name}" dihapus.`);
+          if (localStorage.getItem("narasuara-voice") === v.slug) {
+            localStorage.removeItem("narasuara-voice");
+          }
+          setStatus(t("voice_deleted").replace("{name}", v.name));
           await refreshVoices();
         } catch (err) { setStatus(String(err)); }
       });
@@ -626,6 +680,10 @@ async function refreshHistory() {
     del.textContent = "Hapus";
     del.title = "Hapus file hasil ini";
     del.addEventListener("click", async () => {
+      const okDel = await confirmDialog(
+        t("delete_output_msg").replace("{name}", it.name),
+        { danger: true, okLabel: t("modal_delete") });
+      if (!okDel) return;
       try {
         await invoke("delete_output", { path: it.dir || it.path });
         await refreshHistory();
@@ -997,6 +1055,7 @@ $("transcribe-btn").addEventListener("click", async () => {
 // ---------------- Antrean batch ----------------
 let queue = [];
 let queueRunning = false;
+let queueRetryUntil = 0;
 async function loadQueue() {
   const saved = await invoke("store_get", { name: "queue" });
   queue = Array.isArray(saved) ? saved : [];
@@ -1063,6 +1122,10 @@ async function addToQueue(job) {
 }
 async function processQueue() {
   if (queueRunning || generating) return;
+  if (Date.now() < queueRetryUntil) {
+    setTimeout(processQueue, queueRetryUntil - Date.now() + 100);
+    return;
+  }
   const job = queue.find((j) => j.status === "pending");
   if (!job) return;
   queueRunning = true;
@@ -1088,6 +1151,16 @@ async function processQueue() {
     job.error = null;
     invoke("notify", { title: "NaraSuara", msg: `Selesai: ${job.title}` });
   } catch (err) {
+    // Balapan dengan generate lain (mis. watch folder saat app baru dibuka):
+    // kembalikan ke antrean dan coba lagi, jangan gagal permanen.
+    if (String(err).includes("Masih ada proses generate") && (job.retries || 0) < 12) {
+      job.retries = (job.retries || 0) + 1;
+      job.status = "pending";
+      job.error = null;
+      queueRetryUntil = Date.now() + 5000;
+      setTimeout(processQueue, 5100);
+      return;
+    }
     job.status = "failed";
     job.error = String(err).slice(0, 120);
     invoke("notify", { title: "NaraSuara", msg: `Gagal: ${job.title}` });
@@ -1384,7 +1457,9 @@ $("backup-export").addEventListener("click", async () => {
     invoke("store_get", { name: "dictionary" }),
     invoke("store_get", { name: "profiles" }),
   ]);
-  const bundle = { version: "0.6.0", exported_at: new Date().toISOString(), settings, dictionary: dict, profiles };
+  const safeSettings = { ...(settings || {}) };
+  delete safeSettings.api_token; // token API tidak ikut backup
+  const bundle = { version: "0.6.2", exported_at: new Date().toISOString(), settings: safeSettings, dictionary: dict, profiles };
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1400,7 +1475,12 @@ $("backup-import").addEventListener("click", async () => {
     if (!path) return;
     const raw = await invoke("read_text_file", { path });
     const data = JSON.parse(raw);
-    if (data.settings) await invoke("store_save", { name: "settings", data: data.settings });
+    if (data.settings) {
+      const cur = (await invoke("store_get", { name: "settings" })) || {};
+      const merged = { ...data.settings };
+      if (cur.api_token) merged.api_token = cur.api_token; // token lokal dipertahankan
+      await invoke("store_save", { name: "settings", data: merged });
+    }
     if (data.dictionary) await invoke("store_save", { name: "dictionary", data: data.dictionary });
     if (data.profiles) await invoke("store_save", { name: "profiles", data: data.profiles });
     await Promise.all([loadDictionary(), loadCustomProfiles(), loadQualitySettings()]);
@@ -1643,7 +1723,7 @@ async function ensureCloudConsent(providerOverride) {
   const provider = providerOverride || s.ai_cli || "agy";
   if (!CLOUD_AI_PROVIDERS.includes(provider)) return true;
   if (s.ai_cloud_consent === true) return true;
-  const ok = window.confirm(t("cloud_consent").replace("{provider}", provider));
+  const ok = await confirmDialog(t("cloud_consent").replace("{provider}", provider));
   if (!ok) { setStatus(t("cloud_consent_cancelled")); return false; }
   s.ai_cloud_consent = true;
   await invoke("store_save", { name: "settings", data: s });
@@ -1837,7 +1917,7 @@ async function loadProjects() {
   renderProjectControls();
 }
 $("project-new")?.addEventListener("click", async () => {
-  const name = prompt(lang === "en" ? "Project/channel name:" : "Nama proyek/channel:");
+  const name = await promptDialog(lang === "en" ? "Project/channel name:" : "Nama proyek/channel:");
   if (!name?.trim()) return;
   projectsData = await invoke("project_create", { name: name.trim() });
   renderProjectControls();
@@ -1873,7 +1953,7 @@ $("queue-import-csv")?.addEventListener("click", async () => {
       errors.length ? `\nPeringatan:\n${errors.join("\n")}` : "",
       unknown.length ? `\nSuara tidak dikenal (pakai utama): ${unknown.map((j) => j.suara).join(", ")}` : "",
     ].join("");
-    if (!confirm(`Import ${jobs.length} job ke antrean?\n\n${preview}${jobs.length > 5 ? "\n…" : ""}${warn}`)) return;
+    if (!(await confirmDialog(`Import ${jobs.length} job ke antrean?\n\n${preview}${jobs.length > 5 ? "\n…" : ""}${warn}`))) return;
     for (const j of jobs) {
       const voice = voiceBySlug(j.suara) || voices.find((v) => v.is_default) || voices[0];
       await addToQueue({
@@ -1913,7 +1993,7 @@ async function loadV06Settings() {
   const s = (await invoke("store_get", { name: "settings" })) || {};
   if ($("watch-enabled")) $("watch-enabled").checked = !!s.watch_enabled;
   if ($("watch-dir")) $("watch-dir").value = s.watch_dir || "";
-  if ($("update-repo")) $("update-repo").value = s.update_repo || "";
+  if ($("update-repo")) $("update-repo").value = s.update_repo || "rickyjanuari/Nara-Suara";
 }
 $("watch-save")?.addEventListener("click", async () => {
   const s = (await invoke("store_get", { name: "settings" })) || {};
@@ -1940,12 +2020,16 @@ async function refreshModels() {
       const del = document.createElement("button");
       del.className = "ghost danger-text"; del.textContent = "Hapus";
       del.addEventListener("click", async () => {
-        if (!confirm(`Hapus ${it.label} (${fmtBytes(it.size_bytes)})?\n${it.path}`)) return;
+        if (!(await confirmDialog(`Hapus ${it.label} (${fmtBytes(it.size_bytes)})?\n${it.path}`,
+          { danger: true, okLabel: t("modal_delete") }))) return;
         try {
           await invoke("delete_component", { id: it.id, force: false });
         } catch (err) {
-          if (!confirm(String(err) + "\n\nTetap hapus?")) return;
-          await invoke("delete_component", { id: it.id, force: true });
+          if (!(await confirmDialog(String(err) + "\n\nTetap hapus?",
+            { danger: true, okLabel: t("modal_delete") }))) return;
+          try {
+            await invoke("delete_component", { id: it.id, force: true });
+          } catch (err2) { setStatus(String(err2)); return; }
         }
         setStatus(`${it.label} dihapus.`);
         refreshModels();

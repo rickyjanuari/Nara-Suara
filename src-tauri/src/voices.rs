@@ -218,17 +218,25 @@ pub fn update_voice(
     Ok(meta)
 }
 
+pub fn valid_voice_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !slug.starts_with('-')
+        && !slug.ends_with('-')
+}
+
 #[tauri::command]
 pub fn delete_voice(slug: String) -> Result<(), String> {
+    // Validasi slug SEBELUM menyentuh filesystem (anti path traversal).
+    if !valid_voice_slug(&slug) {
+        return Err("Nama suara tidak valid.".into());
+    }
     let meta: serde_json::Value = std::fs::read_to_string(
         voices_dir().join(&slug).join("meta.json"))
         .ok().and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_else(|| serde_json::json!({}));
     if meta.get("default").and_then(|v| v.as_bool()).unwrap_or(false) {
         return Err("Suara utama tidak bisa dihapus.".into());
-    }
-    if slug.is_empty() || !slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Err("Nama suara tidak valid.".into());
     }
     let dir = voices_dir().join(&slug);
     if !dir.exists() {
@@ -521,6 +529,42 @@ mod tests {
     fn test_slugify() {
         assert_eq!(slugify("Suara Ricky 01"), "suara-ricky-01");
         assert_eq!(slugify("  ---Hello, World!---  "), "hello-world");
+    }
+
+    #[test]
+    fn test_valid_voice_slug() {
+        // Slug nyata di pustaka harus lolos (termasuk hyphen).
+        for ok in ["ricky", "decky", "ricky-baru", "suara-01"] {
+            assert!(valid_voice_slug(ok), "{ok} harus valid");
+        }
+        for bad in ["", "../ricky", "a/b", "a\\b", "-ricky", "ricky-", "ricky baru", ".."] {
+            assert!(!valid_voice_slug(bad), "{bad} harus ditolak");
+        }
+    }
+
+    #[test]
+    fn test_delete_voice_dummy_and_default_protected() {
+        let base = std::env::temp_dir().join(format!(
+            "narasuara-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        for (slug, default) in [("dummy-qa", false), ("utama-qa", true)] {
+            let dir = base.join("voices").join(slug);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("ref.wav"), b"RIFF").unwrap();
+            std::fs::write(dir.join("meta.json"),
+                format!(r#"{{"name":"{slug}","default":{default}}}"#)).unwrap();
+        }
+        std::env::set_var("NARASUARA_DATA_DIR", &base);
+        let del_dummy = delete_voice("dummy-qa".into());
+        let del_default = delete_voice("utama-qa".into());
+        let del_traversal = delete_voice("../utama-qa".into());
+        std::env::remove_var("NARASUARA_DATA_DIR");
+        assert!(del_dummy.is_ok(), "dummy harus bisa dihapus: {del_dummy:?}");
+        assert!(!base.join("voices/dummy-qa").exists());
+        assert!(del_default.is_err(), "suara utama harus dilindungi");
+        assert!(base.join("voices/utama-qa").exists());
+        assert!(del_traversal.is_err());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

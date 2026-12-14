@@ -76,7 +76,7 @@
         <span id="worker-status-text">Memeriksa worker…</span>
       </div>
       <button id="unload-ram" class="ghost full-btn" hidden title="Matikan worker idle untuk langsung mengosongkan RAM">Bebaskan RAM</button>
-      <p class="version">v0.6.1 · <span data-i18n="local_note">clone suara lokal; AI Poles Teks opsional cloud/lokal</span></p>
+      <p class="version">v0.6.2 · <span data-i18n="local_note">clone suara lokal; AI Poles Teks opsional cloud/lokal</span></p>
     </div>
   </aside>
 
@@ -588,6 +588,17 @@
       </div>
     </section>
   </main>
+</div>
+<div id="modal-backdrop" class="modal-backdrop" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-title" class="modal-title"></div>
+    <p id="modal-message" class="modal-message"></p>
+    <input id="modal-input" type="text" hidden />
+    <div class="modal-actions">
+      <button id="modal-cancel" type="button" class="ghost">Batal</button>
+      <button id="modal-ok" type="button" class="primary">OK</button>
+    </div>
+  </div>
 </div>
 <script src="normalize.js"></script>
 <script src="profiles.js"></script>

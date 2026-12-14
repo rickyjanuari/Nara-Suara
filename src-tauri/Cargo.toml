@@ -1,6 +1,6 @@
 [package]
 name = "narasuara"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2021"
 description = "Studio clone suara lokal untuk Mac (VoxCPM2: ANE, Rust/Metal, PyTorch)"
 license = "MIT"
