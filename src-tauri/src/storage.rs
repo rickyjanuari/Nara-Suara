@@ -134,7 +134,7 @@ pub fn list_ai_models(provider: String) -> Vec<String> {
                         let models: Vec<String> = s
                             .lines()
                             .filter(|l| l.contains('\t'))
-                            .filter_map(|l| l.split('\t').next())
+                            .filter_map(|l| l.split('\t').nth(1))
                             .map(|m| m.trim().to_string())
                             .filter(|m| !m.is_empty())
                             .collect();
@@ -144,7 +144,7 @@ pub fn list_ai_models(provider: String) -> Vec<String> {
                     }
                 }
             }
-            vec!["gemini-4-neon-low".into(), "gemini-4-neon-medium".into()]
+            vec!["Gemini 4 Neon (Low)".into(), "Gemini 4 Neon (Medium)".into()]
         }
         "gemini" => vec![
             "default".into(),
@@ -188,7 +188,7 @@ pub async fn polish_text_cli(
         .unwrap_or_else(|| "llama3.2".into());
 
     let instruction = match lang.as_str() {
-        "sunda" => "Ubah dan poles teks berikut menjadi Basa Sunda lisan yang sangat natural seperti orang Sunda Bandung berbicara sehari-hari (gunakan partikel lisan seperti mah, téh, atuh, geura bila cocok, kalimat pendek dengan tanda baca jeda napas yang enak dibacakan TTS). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
+        "sunda" => "Ubah dan poles teks berikut menjadi Basa Sunda lisan yang sangat kental dan natural seperti orang Sunda Bandung berbicara sehari-hari, ditulis dengan ejaan fonetik yang mudah dibaca oleh TTS berbahasa Indonesia agar terdengar Sunda banget. Gunakan partikel khas Sunda (mah, teh, atuh, da, geura, nyak, euy bila pas), kalimat pendek dengan tanda koma/jeda napas untuk cengkok intonasi Sunda, dan sesuaikan ejaan kata yang sering salah dibaca mesin Indonesia (misalnya 'eu' atau 'é' ditulis sejelas mungkin agar pelafalannya pas). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
         "id" => "Poles teks berikut menjadi Bahasa Indonesia lisan yang natural, mengalir, dan enak dibacakan untuk narasi audio/video (kalimat tidak terlalu panjang, tanda koma jeda napas pas). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
         "jawa" => "Ubah dan poles teks berikut menjadi Bahasa Jawa lisan yang natural seperti penutur asli berbicara sehari-hari, dengan jeda koma yang enak dibacakan TTS. Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
         "en" => "Rewrite and polish the following text into natural, conversational spoken English suitable for voiceover narration (clear rhythm, natural breathing pauses). Keep the original meaning. Return ONLY the polished text with no explanation or quotes.",
@@ -224,7 +224,7 @@ pub async fn polish_text_cli(
             && !ollama_model.starts_with('(');
         match prov.as_str() {
             "agy" => {
-                let agy_model = if use_model { ollama_model.as_str() } else { "gemini-4-neon-low" };
+                let agy_model = if use_model { ollama_model.as_str() } else { "Gemini 4 Neon (Low)" };
                 cmd.args(["--disable-slash-commands", "--model", agy_model, "-p", &full_prompt]);
             }
             "gemini" => {
