@@ -1195,9 +1195,9 @@ function updateQualityLabels() {
 }
 async function loadQualitySettings() {
   const s = (await invoke("store_get", { name: "settings" })) || {};
-  $("cfg-value").value = s.cfg_value ?? 2.0;
-  $("infer-steps").value = s.steps ?? 10;
-  $("chunk-pause").value = s.pause_s ?? 0.25;
+  $("cfg-value").value = s.cfg_value ?? 1.7;
+  $("infer-steps").value = s.steps ?? 20;
+  $("chunk-pause").value = s.pause_s ?? 0.30;
   updateQualityLabels();
 }
 ["cfg-value", "infer-steps", "chunk-pause"].forEach((id) =>
@@ -1212,9 +1212,9 @@ $("save-quality").addEventListener("click", async () => {
   setTimeout(() => { $("quality-status").textContent = ""; }, 2500);
 });
 $("reset-quality").addEventListener("click", async () => {
-  $("cfg-value").value = 2.0;
-  $("infer-steps").value = 10;
-  $("chunk-pause").value = 0.25;
+  $("cfg-value").value = 1.7;
+  $("infer-steps").value = 20;
+  $("chunk-pause").value = 0.30;
   updateQualityLabels();
   $("save-quality").click();
 });

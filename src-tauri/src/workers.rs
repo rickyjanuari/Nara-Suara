@@ -230,15 +230,15 @@ pub async fn send_request(
     if let Some(obj) = req.as_object_mut() {
         let cfg = crate::storage::load_store("settings");
         if !obj.contains_key("cfg_value") {
-            let v = cfg.get("cfg_value").and_then(|v| v.as_f64()).unwrap_or(2.0).clamp(1.0, 4.0);
+            let v = cfg.get("cfg_value").and_then(|v| v.as_f64()).unwrap_or(1.7).clamp(1.0, 4.0);
             obj.insert("cfg_value".into(), serde_json::json!(v));
         }
         if !obj.contains_key("steps") {
-            let v = cfg.get("steps").and_then(|v| v.as_u64()).unwrap_or(10).clamp(5, 30);
+            let v = cfg.get("steps").and_then(|v| v.as_u64()).unwrap_or(20).clamp(5, 30);
             obj.insert("steps".into(), serde_json::json!(v));
         }
         if !obj.contains_key("pause_s") {
-            let v = cfg.get("pause_s").and_then(|v| v.as_f64()).unwrap_or(0.25).clamp(0.0, 1.5);
+            let v = cfg.get("pause_s").and_then(|v| v.as_f64()).unwrap_or(0.30).clamp(0.0, 1.5);
             obj.insert("pause_s".into(), serde_json::json!(v));
         }
     }

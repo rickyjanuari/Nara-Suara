@@ -116,7 +116,7 @@ pub fn add_voice(
     let dir = voices_dir().join(&slug);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Gagal membuat folder suara: {e}"))?;
     let dst = dir.join("ref.wav");
-    let af = if denoise.unwrap_or(true) {
+    let af = if denoise.unwrap_or(false) {
         "highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11"
     } else {
         "loudnorm=I=-16:TP=-1.5:LRA=11"
