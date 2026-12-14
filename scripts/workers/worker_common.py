@@ -102,6 +102,27 @@ def srt_time(sec):
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+def make_shorts_cues(cues, max_words=4):
+    """Split scene cues into short 3-5 word captions for vertical videos (Shorts/Reels)."""
+    out = []
+    for start, end, text in cues:
+        words = text.split()
+        if not words:
+            continue
+        groups = [
+            " ".join(words[i:i + max_words])
+            for i in range(0, len(words), max_words)
+        ]
+        total_chars = sum(len(g) for g in groups) or 1
+        dur = max(0.0, end - start)
+        cur = start
+        for idx, g in enumerate(groups):
+            nxt = end if idx == len(groups) - 1 else cur + dur * (len(g) / total_chars)
+            out.append((cur, nxt, g))
+            cur = nxt
+    return out
+
+
 def apply_edge_fade(wav, sr, fade_ms=10):
     """Apply a short linear fade-in/out to prevent clicks at chunk boundaries."""
     import numpy as np
@@ -224,6 +245,9 @@ def handle_segments(req, load_model, get_sr, gen_chunk, engine_suffix="", subtyp
     sf.write(full_path, full, sr, **write_kw)
     with open(os.path.join(out_dir, "naskah.srt"), "w", encoding="utf-8") as f:
         for i, (a, b, text) in enumerate(cues, 1):
+            f.write(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n")
+    with open(os.path.join(out_dir, "naskah-shorts.srt"), "w", encoding="utf-8") as f:
+        for i, (a, b, text) in enumerate(make_shorts_cues(cues), 1):
             f.write(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n")
     emit({"type": "done", "id": req.get("id"), "out": full_path,
           "out_dir": out_dir, "scenes": scene_infos,

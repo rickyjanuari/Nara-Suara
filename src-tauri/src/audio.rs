@@ -300,6 +300,49 @@ pub fn mix_music(
 }
 
 #[tauri::command]
+pub fn process_audio(
+    path: String,
+    speed: f64,
+    trim_silence: bool,
+    loudnorm: bool,
+) -> Result<serde_json::Value, String> {
+    let src = ensure_in_outputs(&path)?;
+    let spd = speed.clamp(0.75, 1.5);
+    let mut filters: Vec<String> = Vec::new();
+    if trim_silence {
+        filters.push(
+            "silenceremove=start_periods=1:start_silence=0.1:start_threshold=-40dB:stop_periods=-1:stop_duration=0.35:stop_threshold=-40dB".into()
+        );
+    }
+    if (spd - 1.0).abs() > 0.005 {
+        filters.push(format!("atempo={spd:.2}"));
+    }
+    if loudnorm {
+        filters.push("loudnorm=I=-16:TP=-1.5:LRA=11".into());
+    }
+    if filters.is_empty() {
+        return Err("Pilih kecepatan atau potong hening terlebih dahulu.".into());
+    }
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("audio");
+    let dst = src.with_file_name(format!("{stem}-fx.wav"));
+    let af = filters.join(",");
+    let status = Command::new(ffmpeg_bin())
+        .args(["-y", "-v", "error", "-i"])
+        .arg(&src)
+        .args(["-af", &af])
+        .arg(&dst)
+        .status()
+        .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;
+    if !status.success() || !dst.exists() {
+        return Err("Gagal memproses audio dengan ffmpeg.".into());
+    }
+    Ok(serde_json::json!({
+        "out": dst.to_string_lossy(),
+        "duration_s": probe_duration(&dst).unwrap_or(0.0),
+    }))
+}
+
+#[tauri::command]
 pub fn delete_output(path: String) -> Result<(), String> {
     let p = ensure_in_outputs(&path)?;
     if p == outputs_dir() {

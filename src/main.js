@@ -204,6 +204,7 @@ $("add-voice").addEventListener("click", async () => {
       name,
       transcript: $("new-voice-transcript").value.trim() || null,
       sourcePath: pickedPath,
+      denoise: $("voice-denoise")?.checked ?? true,
     });
     setStatus(`Suara "${res.name}" ditambahkan (${res.duration_s.toFixed(1)} detik).` +
       (res.warning ? " " + res.warning : ""));
@@ -244,7 +245,9 @@ document.querySelectorAll(".mode").forEach((btn) => {
   });
 });
 
+let lastPlayedPath = null;
 async function playPath(path, name, playerId = "player", wrapId = "result", nameId = "result-name") {
+  if (playerId === "player") lastPlayedPath = path;
   const b64 = await invoke("read_audio_base64", { path });
   const player = $(playerId);
   player.src = `data:audio/wav;base64,${b64}`;
@@ -1025,11 +1028,74 @@ listen("tauri://drag-drop", async (e) => {
       setStatus("Gagal memuat naskah: " + err);
     }
   } else if (/\.(wav|mp3|m4a|flac|ogg)$/i.test(p)) {
-    pickedFile = p;
+    pickedPath = p;
     $("picked-name").textContent = p.split("/").pop();
     document.querySelector('.tab[data-tab="suara"]')?.click();
     setStatus(`Rekaman referensi dipilih: ${p.split("/").pop()}.`);
   }
+});
+
+// ---------------- Tes 1 Kalimat, Post-Process FX, & Search ----------------
+$("preview-sentence").addEventListener("click", async () => {
+  if (generating) return;
+  const raw = textEl.value.trim();
+  if (!raw) { setStatus("Tulis dulu teks yang mau dites."); textEl.focus(); return; }
+  const first = (raw.match(/^.+?[.!?…](?=\s|$)/s)?.[0] || raw.slice(0, 140)).trim();
+  const text = applyDictionary(first, dictionary);
+  const voice = voiceBySlug($("voice-select").value);
+  setGenerating(true);
+  $("bar-fill").style.width = "0";
+  setStatus("Tes cepat 1 kalimat…");
+  try {
+    const res = await invoke("generate", {
+      text, mode, control: $("control").value.trim(),
+      refPath: mode === "design" ? null : (voice?.ref_path || null),
+      promptText: mode === "ultimate" ? (voice?.transcript || null) : null,
+      engine: engineKey,
+    });
+    await refreshHistory();
+    await playPath(res.out, "Tes: " + res.out.split("/").pop());
+    setStatus(`Tes selesai (${res.duration_s} detik).`);
+    $("bar-fill").style.width = "100%";
+  } catch (err) {
+    setStatus("Gagal tes: " + err);
+  } finally {
+    setGenerating(false);
+    refreshWorkerStatus();
+  }
+});
+
+$("fx-speed").addEventListener("input", () => {
+  $("fx-speed-val").textContent = parseFloat($("fx-speed").value).toFixed(2) + "×";
+});
+$("fx-apply").addEventListener("click", async () => {
+  if (!lastPlayedPath) { setStatus("Belum ada audio yang diputar."); return; }
+  const speed = parseFloat($("fx-speed").value);
+  const trimSilence = $("fx-trim").checked;
+  setStatus("Memproses audio (kecepatan / potong hening)…");
+  try {
+    const res = await invoke("process_audio", {
+      path: lastPlayedPath, speed, trimSilence, loudnorm: true,
+    });
+    await refreshHistory();
+    await playPath(res.out, res.out.split("/").pop());
+    setStatus(`Audio diproses (${res.duration_s.toFixed(1)} detik): ${res.out.split("/").pop()}`);
+  } catch (err) {
+    setStatus("Gagal memproses audio: " + err);
+  }
+});
+
+$("history-search").addEventListener("input", () => {
+  const q = $("history-search").value.trim().toLowerCase();
+  document.querySelectorAll("#history li").forEach((li) => {
+    li.hidden = q ? !li.textContent.toLowerCase().includes(q) : false;
+  });
+});
+$("dict-search").addEventListener("input", () => {
+  const q = $("dict-search").value.trim().toLowerCase();
+  document.querySelectorAll("#dict-list li").forEach((li) => {
+    li.hidden = q ? !li.textContent.toLowerCase().includes(q) : false;
+  });
 });
 
 // ---------------- Kualitas & Naturalness ----------------

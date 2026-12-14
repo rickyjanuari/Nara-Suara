@@ -124,6 +124,7 @@
       <div class="action-bar">
         <div class="action-group">
           <button id="generate" class="primary" data-i18n="generate">Generate suara</button>
+          <button id="preview-sentence" class="ghost big" title="Tes cepat kalimat pertama saja">Tes 1 Kalimat</button>
           <button id="queue-text" class="ghost big" data-i18n="add_queue">+ Antrean</button>
           <button id="stop" class="danger" hidden>Berhenti</button>
         </div>
@@ -236,6 +237,9 @@
           </div>
           <label class="mini-label" for="new-voice-transcript">Transkrip persis rekaman (opsional, untuk mode Ultimate)</label>
           <textarea id="new-voice-transcript" rows="2" placeholder="Tulis persis kata-kata yang diucapkan di rekaman…"></textarea>
+          <div class="file-row">
+            <label class="check"><input type="checkbox" id="voice-denoise" checked /> Bersihkan noise latar (highpass + denoise)</label>
+          </div>
           <div class="actions">
             <button id="add-voice" class="primary" data-i18n="add_voice">Tambah Suara</button>
             <button id="transcribe-btn" class="ghost big" data-i18n="auto_transcript">Auto-transkrip</button>
@@ -249,6 +253,7 @@
     <section id="tab-riwayat" class="tab-page" hidden>
       <section class="section-block">
         <label class="field-label">Riwayat hasil</label>
+        <input id="history-search" type="text" placeholder="Cari file riwayat…" />
         <ul id="history"></ul>
         <div id="history-empty" class="empty-state">
           <strong>Belum ada hasil</strong>
@@ -273,6 +278,7 @@
     <!-- ============ KAMUS ============ -->
     <section id="tab-kamus" class="tab-page" hidden>
       <p class="note" data-i18n="dict_note">Kata/frasa di kiri akan dibacakan seperti tulisan di kanan, di semua mode dan profil.</p>
+      <input id="dict-search" type="text" placeholder="Cari kata di kamus…" />
       <ul id="dict-list"></ul>
       <div class="player-card">
         <div class="row-2">
@@ -381,6 +387,14 @@
           <button id="open-folder" class="ghost">Buka folder hasil</button>
         </div>
         <audio id="player" controls></audio>
+        <div class="divider"></div>
+        <div class="file-row">
+          <label class="mini-label inline" for="fx-speed">Kecepatan</label>
+          <input id="fx-speed" type="range" min="0.85" max="1.25" step="0.05" value="1.0" />
+          <span id="fx-speed-val" class="note mono">1.00×</span>
+          <label class="check"><input type="checkbox" id="fx-trim" /> Potong hening</label>
+          <button id="fx-apply" class="ghost">Proses Audio</button>
+        </div>
       </div>
     </section>
   </main>

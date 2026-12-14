@@ -88,6 +88,7 @@ pub fn add_voice(
     name: String,
     transcript: Option<String>,
     source_path: String,
+    denoise: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -115,10 +116,15 @@ pub fn add_voice(
     let dir = voices_dir().join(&slug);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Gagal membuat folder suara: {e}"))?;
     let dst = dir.join("ref.wav");
+    let af = if denoise.unwrap_or(true) {
+        "highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11"
+    } else {
+        "loudnorm=I=-16:TP=-1.5:LRA=11"
+    };
     let status = Command::new("/opt/homebrew/bin/ffmpeg")
         .args(["-y", "-v", "error", "-i"])
         .arg(&src)
-        .args(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "16000", "-ac", "1"])
+        .args(["-af", af, "-ar", "16000", "-ac", "1"])
         .arg(&dst)
         .status()
         .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;

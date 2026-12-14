@@ -37,7 +37,16 @@ class TestWorkerCommon(unittest.TestCase):
         faded = wc.apply_edge_fade(wav, sr=16000, fade_ms=10)
         self.assertAlmostEqual(float(faded[0]), 0.0, places=5)
         self.assertAlmostEqual(float(faded[-1]), 0.0, places=5)
-        self.assertAlmostEqual(float(faded[500]), 1.0, places=5)  # should not raise
+        self.assertAlmostEqual(float(faded[500]), 1.0, places=5)
+
+    def test_make_shorts_cues(self):
+        cues = [(0.0, 4.0, "Satu dua tiga empat lima enam tujuh delapan")]
+        shorts = wc.make_shorts_cues(cues, max_words=4)
+        self.assertEqual(len(shorts), 2)
+        self.assertEqual(shorts[0][2], "Satu dua tiga empat")
+        self.assertEqual(shorts[1][2], "lima enam tujuh delapan")
+        self.assertAlmostEqual(shorts[0][0], 0.0)
+        self.assertAlmostEqual(shorts[1][1], 4.0)  # should not raise
         wc._cancelled = True
         with self.assertRaises(wc.CancelledError):
             wc.check_cancelled()
@@ -54,6 +63,15 @@ class TestWorkerCommon(unittest.TestCase):
         self.assertAlmostEqual(float(faded[0]), 0.0, places=5)
         self.assertAlmostEqual(float(faded[-1]), 0.0, places=5)
         self.assertAlmostEqual(float(faded[500]), 1.0, places=5)
+
+    def test_make_shorts_cues(self):
+        cues = [(0.0, 4.0, "Satu dua tiga empat lima enam tujuh delapan")]
+        shorts = wc.make_shorts_cues(cues, max_words=4)
+        self.assertEqual(len(shorts), 2)
+        self.assertEqual(shorts[0][2], "Satu dua tiga empat")
+        self.assertEqual(shorts[1][2], "lima enam tujuh delapan")
+        self.assertAlmostEqual(shorts[0][0], 0.0)
+        self.assertAlmostEqual(shorts[1][1], 4.0)
 
 
 if __name__ == "__main__":
