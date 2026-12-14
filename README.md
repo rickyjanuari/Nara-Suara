@@ -24,7 +24,7 @@ per-scene + subtitle SRT.
 > optional AI text-polish feature can use a cloud CLI (text only, one-time
 > consent) or local Ollama for fully offline use.
 
-<!-- Screenshot: tambahkan docs/screenshot.png lalu tautkan di sini. -->
+![NaraSuara — mode Naskah Video, naskah per scene dengan engine ANE, Metal, dan PyTorch](docs/screenshot.png)
 
 ## Fitur
 
