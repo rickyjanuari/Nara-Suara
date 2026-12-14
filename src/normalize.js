@@ -129,8 +129,63 @@
     return t;
   }
 
+  const SU_ONES = ["nol","hiji","dua","tilu","opat","lima","genep","tujuh","dalapan","salapan","sapuluh","sabelas"];
+  function suBelow1000(n) {
+    let out = "";
+    const ratus = Math.floor(n / 100), sisa = n % 100;
+    if (ratus === 1) out += "saratus";
+    else if (ratus > 1) out += SU_ONES[ratus] + " ratus";
+    if (sisa > 0) {
+      if (out) out += " ";
+      if (sisa < 12) out += SU_ONES[sisa];
+      else if (sisa < 20) out += SU_ONES[sisa - 10] + " belas";
+      else {
+        out += SU_ONES[Math.floor(sisa / 10)] + " puluh";
+        if (sisa % 10) out += " " + SU_ONES[sisa % 10];
+      }
+    }
+    return out;
+  }
+  function suWords(n) {
+    n = Math.round(n);
+    if (n === 0) return "nol";
+    if (n < 0) return "minus " + suWords(-n);
+    const scales = [[1e12, "triliun"], [1e9, "miliar"], [1e6, "juta"], [1e3, "rébu"]];
+    let out = "";
+    for (const [v, name] of scales) {
+      if (n >= v) {
+        const q = Math.floor(n / v);
+        out += (v === 1000 && q === 1 ? "sarébu" : (v === 1e6 && q === 1 ? "sajuta" : suWords(q) + " " + name)) + " ";
+        n %= v;
+      }
+    }
+    if (n > 0) out += suBelow1000(n);
+    return out.trim();
+  }
+  function suDecimalWords(s) {
+    const p = parseIdNumber(s);
+    let out = suWords(parseInt(p.intPart, 10) || 0);
+    if (p.frac) out += " koma " + p.frac.split("").map((d) => SU_ONES[+d]).join(" ");
+    return out;
+  }
+  const SU_SUFFIX = { ribu: "rébu", rb: "rébu", rebu: "rébu", rébu: "rébu", juta: "juta", jt: "juta", miliar: "miliar", m: "miliar" };
+  function normalizeSu(text) {
+    let t = text;
+    t = t.replace(/Rp\.?\s*([\d][\d.]*(?:,\d+)?)(?:[ \t]+(juta|ribu|rebu|rébu|miliar|jt|rb)\b)?/gi,
+      (m, num, suffix) => {
+        if (suffix) return `${suDecimalWords(num)} ${SU_SUFFIX[suffix.toLowerCase()]} rupiah`;
+        return `${suDecimalWords(num)} rupiah`;
+      });
+    t = t.replace(/(\d+(?:,\d+)?)\s*%/g, (m, num) => `${suDecimalWords(num)} persén`);
+    t = t.replace(/\b\d{1,3}(?:\.\d{3})+(?:,\d+)?\b|\b\d+,\d+\b|\b\d+\b/g,
+      (m) => suDecimalWords(m));
+    return t;
+  }
+
   function normalizeNumbers(text, lang) {
-    return lang === "en" ? normalizeEn(text) : normalizeId(text);
+    if (lang === "en") return normalizeEn(text);
+    if (lang === "su") return normalizeSu(text);
+    return normalizeId(text);
   }
 
   const MARKER_ROLE = {

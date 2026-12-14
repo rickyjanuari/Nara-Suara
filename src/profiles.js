@@ -78,7 +78,7 @@ const PROFILES = {
 [Penutup] Hebat, kalian sudah bisa. Besok kita lanjut ke pengurangan, tetap semangat belajar.`,
   },
   sunda: {
-    label: "Basa Sunda", lang: "id",
+    label: "Basa Sunda", lang: "su",
     defaultControl: "warm natural Sundanese Indonesian narration, relaxed Bandung accent, clear pace",
     styles: [
       { role: "hook", label: "Bubuka panasaran", control: "curious, warm Sundanese conversational tone, slightly upbeat" },

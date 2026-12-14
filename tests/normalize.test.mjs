@@ -22,6 +22,17 @@ test("normalizeNumbers converts English numbers", () => {
   assert.match(out, /twenty-five percent/);
 });
 
+test("normalizeNumbers converts Sundanese currency and percentages", () => {
+  assert.equal(
+    normalizeNumbers("Harga Rp5.000, diskon 15%, omzet Rp1.000.000", "su"),
+    "Harga lima rébu rupiah, diskon lima belas persén, omzet sajuta rupiah"
+  );
+  assert.equal(
+    normalizeNumbers("Aya 3 gelas jeung 4 piring", "su"),
+    "Aya tilu gelas jeung opat piring"
+  );
+});
+
 test("parseScenes splits tagged scenes and extracts roles", () => {
   const script = `[Hook] Halo semuanya!
 
