@@ -24,6 +24,10 @@ def load_model():
         return _model
     wc.emit({"type": "status", "msg": f"Memuat model MLX ({model_id.split('/')[-1]})…"})
     t0 = time.time()
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        v = os.environ.get(k, "")
+        if "127.0.0.1" in v or "localhost" in v:
+            os.environ.pop(k, None)
     cert_env = os.environ.get("SSL_CERT_FILE")
     if not cert_env or not os.path.exists(cert_env):
         try:
