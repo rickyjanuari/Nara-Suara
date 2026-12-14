@@ -609,6 +609,54 @@ pub fn start_watch_thread(app: AppHandle) {
     });
 }
 
+#[tauri::command]
+pub async fn export_karaoke_video(path: String) -> Result<serde_json::Value, String> {
+    let src = ensure_in_outputs(&path)?;
+    let parent = src.parent().ok_or("Folder audio tidak valid.")?.to_path_buf();
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("audio");
+    let ass_path = parent.join("karaoke.ass");
+    if !ass_path.exists() {
+        karaoke_export(path.clone(), Some(4)).await?;
+    }
+    if !ass_path.exists() {
+        return Err("File karaoke.ass gagal dibuat.".into());
+    }
+    let dst = parent.join(format!("{stem}-shorts.mp4"));
+    let ass_esc = ass_path
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace(':', "\\:")
+        .replace('\'', "\\'");
+    let vf = format!("ass='{ass_esc}'");
+    let src_c = src.clone();
+    let dst_c = dst.clone();
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        Command::new(crate::paths::ffmpeg_bin())
+            .args([
+                "-y", "-v", "error",
+                "-f", "lavfi", "-i", "color=c=#111110:s=1080x1920:r=30",
+                "-i",
+            ])
+            .arg(&src_c)
+            .args([
+                "-vf", &vf,
+                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k",
+                "-shortest",
+            ])
+            .arg(&dst_c)
+            .status()
+    })
+    .await
+    .map_err(|e| format!("Task gagal: {e}"))?
+    .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;
+
+    if !status.success() || !dst.exists() {
+        return Err("Gagal merender video MP4 karaoke dengan ffmpeg.".into());
+    }
+    Ok(serde_json::json!({ "out": dst.to_string_lossy() }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

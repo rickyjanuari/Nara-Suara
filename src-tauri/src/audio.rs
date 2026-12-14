@@ -326,6 +326,7 @@ pub fn process_audio(
     speed: f64,
     trim_silence: bool,
     loudnorm: bool,
+    studio_eq: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let src = ensure_in_outputs(&path)?;
     let spd = speed.clamp(0.75, 1.5);
@@ -338,11 +339,16 @@ pub fn process_audio(
     if (spd - 1.0).abs() > 0.005 {
         filters.push(format!("atempo={spd:.2}"));
     }
+    if studio_eq.unwrap_or(false) {
+        filters.push(
+            "highpass=f=80,equalizer=f=200:t=q:w=1.2:g=2.5,equalizer=f=3200:t=q:w=1.5:g=2.0,acompressor=threshold=-18dB:ratio=3:attack=10:release=120".into()
+        );
+    }
     if loudnorm {
         filters.push("loudnorm=I=-16:TP=-1.5:LRA=11".into());
     }
     if filters.is_empty() {
-        return Err("Pilih kecepatan atau potong hening terlebih dahulu.".into());
+        return Err("Pilih kecepatan, Mic Studio EQ, atau potong hening terlebih dahulu.".into());
     }
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("audio");
     let dst = src.with_file_name(format!("{stem}-fx.wav"));

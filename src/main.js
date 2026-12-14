@@ -1230,16 +1230,35 @@ $("fx-apply").addEventListener("click", async () => {
   if (!lastPlayedPath) { setStatus("Belum ada audio yang diputar."); return; }
   const speed = parseFloat($("fx-speed").value);
   const trimSilence = $("fx-trim").checked;
-  setStatus("Memproses audio (kecepatan / potong hening)…");
+  const studioEq = $("fx-studio")?.checked ?? false;
+  setStatus("Memproses audio (kecepatan / EQ / potong hening)…");
   try {
     const res = await invoke("process_audio", {
-      path: lastPlayedPath, speed, trimSilence, loudnorm: true,
+      path: lastPlayedPath, speed, trimSilence, loudnorm: true, studioEq,
     });
     await refreshHistory();
     await playPath(res.out, res.out.split("/").pop());
     setStatus(`Audio diproses (${res.duration_s.toFixed(1)} detik): ${res.out.split("/").pop()}`);
   } catch (err) {
     setStatus("Gagal memproses audio: " + err);
+  }
+});
+
+$("fx-video")?.addEventListener("click", async () => {
+  if (!lastPlayedPath) { setStatus("Belum ada audio yang diputar."); return; }
+  const btn = $("fx-video");
+  btn.disabled = true;
+  btn.textContent = "Merender MP4…";
+  setStatus("Membuat karaoke + merender video MP4 9:16 (Shorts/Reels)…");
+  try {
+    const res = await invoke("export_karaoke_video", { path: lastPlayedPath });
+    setStatus(`Video MP4 siap: ${res.out.split("/").pop()}`);
+    await invoke("open_outputs_folder", { path: res.out });
+  } catch (err) {
+    setStatus("Gagal render video MP4: " + err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Video MP4 (Shorts)";
   }
 });
 

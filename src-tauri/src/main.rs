@@ -70,6 +70,7 @@ fn main() {
             api::api_status,
             api::api_set_enabled,
             features::karaoke_export,
+            features::export_karaoke_video,
             features::timeline_export,
             features::project_create,
             features::project_delete,
