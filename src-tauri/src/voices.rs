@@ -225,7 +225,7 @@ pub fn start_recording(state: State<AppState>) -> Result<String, String> {
     let out = dir.join(format!("rekaman-{stamp}.wav"));
     // Mikrofon bawaan MacBook; fallback device audio pertama.
     let mut last_err = String::new();
-    for device in [":MacBook Pro Microphone", ":0"] {
+    for device in [":0", ":MacBook Pro Microphone"] {
         match Command::new(ffmpeg_bin())
             .args(["-y", "-v", "error", "-f", "avfoundation", "-i", device,
                    "-ar", "48000", "-ac", "1"])
@@ -233,25 +233,38 @@ pub fn start_recording(state: State<AppState>) -> Result<String, String> {
             .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
             .spawn()
         {
-            Ok(child) => {
-                *guard = Some((child, out.clone()));
-                return Ok(out.to_string_lossy().to_string());
+            Ok(mut child) => {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                match child.try_wait() {
+                    Ok(None) => {
+                        *guard = Some((child, out.clone()));
+                        return Ok(out.to_string_lossy().to_string());
+                    }
+                    Ok(Some(_)) => {
+                        if let Ok(output) = child.wait_with_output() {
+                            last_err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                        }
+                    }
+                    Err(e) => last_err = e.to_string(),
+                }
             }
             Err(e) => last_err = e.to_string(),
         }
     }
-    Err(format!("Gagal mulai rekam: {last_err}. Pastikan izin Mikrofon untuk NaraSuara aktif di Pengaturan macOS > Privasi & Keamanan > Mikrofon."))
+    Err(format!("Gagal mulai rekam ({last_err}). Pastikan izin Mikrofon untuk NaraSuara aktif di Pengaturan macOS > Privasi & Keamanan > Mikrofon."))
 }
 
 #[tauri::command]
 pub fn stop_recording(state: State<AppState>) -> Result<serde_json::Value, String> {
     let taken = state.recording.lock().unwrap().take();
     let (mut child, out) = taken.ok_or("Tidak ada rekaman yang berjalan.")?;
-    // ffmpeg berhenti rapi dengan 'q' di stdin
+    let pid = child.id();
+    // ffmpeg berhenti rapi dengan 'q' di stdin + SIGINT
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"q");
+        let _ = stdin.write_all(b"q\n");
         let _ = stdin.flush();
     }
+    let _ = Command::new("/bin/kill").args(["-INT", &pid.to_string()]).status();
     let _ = child.wait();
     if !out.exists() {
         return Err("Rekaman gagal tersimpan. Cek izin Mikrofon di Pengaturan macOS.".into());
