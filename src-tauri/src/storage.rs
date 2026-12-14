@@ -192,13 +192,16 @@ pub async fn polish_text_cli(
         "id" => "Poles teks berikut menjadi Bahasa Indonesia lisan yang natural, mengalir, dan enak dibacakan untuk narasi audio/video (kalimat tidak terlalu panjang, tanda koma jeda napas pas). Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
         "jawa" => "Ubah dan poles teks berikut menjadi Bahasa Jawa lisan yang natural seperti penutur asli berbicara sehari-hari, dengan jeda koma yang enak dibacakan TTS. Pertahankan makna aslinya. Kembalikan HANYA teks hasil polesan tanpa penjelasan atau tanda kutip.",
         "en" => "Rewrite and polish the following text into natural, conversational spoken English suitable for voiceover narration (clear rhythm, natural breathing pauses). Keep the original meaning. Return ONLY the polished text with no explanation or quotes.",
+        "raw" => "",
         other => {
             // handled below
             let _ = other;
             ""
         }
     };
-    let full_prompt = if instruction.is_empty() {
+    let full_prompt = if lang == "raw" {
+        text
+    } else if instruction.is_empty() {
         format!(
             "Translate and polish the following text into natural spoken {lang} suitable for voiceover narration (natural rhythm and breathing pauses). Keep the original meaning. Return ONLY the polished text with no explanation or quotes.\n\n{text}"
         )
@@ -263,5 +266,53 @@ pub async fn polish_text_cli(
         return Err("AI CLI mengembalikan teks kosong.".into());
     }
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn generate_dialog_cli(
+    topic: String,
+    speakers: Vec<String>,
+    lines: Option<u32>,
+    lang: String,
+) -> Result<Vec<serde_json::Value>, String> {
+    let topic = topic.trim().to_string();
+    if topic.is_empty() {
+        return Err("Tulis topik dialog dulu.".into());
+    }
+    let count = lines.unwrap_or(6).clamp(2, 16);
+    let sp_list = if speakers.is_empty() {
+        vec!["Speaker 1".to_string(), "Speaker 2".to_string()]
+    } else {
+        speakers
+    };
+    let sp_names = sp_list.join(", ");
+    let lang_label = match lang.as_str() {
+        "en" => "natural conversational English",
+        "sunda" => "Basa Sunda lisan yang natural",
+        _ => "Bahasa Indonesia lisan yang santai dan natural",
+    };
+    let prompt = format!(
+        "Buatkan skrip dialog {count} baris dalam {lang_label} tentang topik: \"{topic}\". \
+         Gunakan HANYA nama pembicara berikut secara bergantian: {sp_names}. \
+         Format WAJIB tiap baris persis: NamaPembicara: teks ucapan \
+         (tanpa nomor urut, tanpa tanda bintang/markdown, tanpa penjelasan pembuka/penutup). \
+         Setiap baris 1-2 kalimat pendek yang enak dibacakan untuk voiceover."
+    );
+    let raw = polish_text_cli(prompt, "raw".into(), None, None).await?;
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let l = line.trim().trim_start_matches(|c: char| c == '-' || c == '*' || c.is_ascii_digit() || c == '.').trim();
+        if let Some((sp, txt)) = l.split_once(':') {
+            let sp = sp.trim().trim_matches('*').trim();
+            let txt = txt.trim().trim_matches('"').trim();
+            if !sp.is_empty() && !txt.is_empty() {
+                out.push(serde_json::json!({ "speaker": sp, "text": txt }));
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err("Format dialog dari AI tidak terbaca. Coba klik lagi.".into());
+    }
+    Ok(out)
 }
 

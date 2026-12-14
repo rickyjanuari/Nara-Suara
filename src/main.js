@@ -363,7 +363,7 @@ $("generate").addEventListener("click", async () => {
 const doStop = async () => { setStatus("Menghentikan…"); await invoke("stop"); };
 $("stop").addEventListener("click", doStop);
 $("stop-scenes").addEventListener("click", doStop);
-$("open-folder").addEventListener("click", () => invoke("open_outputs_folder", { path: null }));
+$("open-folder").addEventListener("click", () => invoke("open_outputs_folder", { path: lastPlayedPath || null }));
 
 // ---------------- Naskah Video ----------------
 let scenes = []; // {text, role, styleIdx, voiceSlug, custom, normalized, normDirty}
@@ -1608,6 +1608,68 @@ $("polish-btn").addEventListener("click", async () => {
     btn.disabled = false;
     btn.textContent = "Poles Teks (AI)";
   }
+});
+
+// ---------------- Poles Naskah (AI), Buat Dialog (AI), Salin Path ----------------
+$("naskah-polish-btn").addEventListener("click", async () => {
+  const raw = $("script").value.trim();
+  if (!raw) { setStatus("Tempel naskah dulu sebelum dipoles."); $("script").focus(); return; }
+  const btn = $("naskah-polish-btn");
+  const targetLang = $("naskah-polish-lang").value;
+  btn.disabled = true;
+  btn.textContent = "Memoles…";
+  setStatus("Memoles naskah video via AI CLI…");
+  try {
+    const polished = await invoke("polish_text_cli", { text: raw, lang: targetLang });
+    $("script").value = polished;
+    localStorage.setItem("narasuara-draft-script", polished);
+    if (scenes.length) splitScenes();
+    setStatus("Naskah video selesai dipoles oleh AI CLI.");
+  } catch (err) {
+    setStatus(String(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Poles Naskah (AI)";
+  }
+});
+
+$("dialog-ai-gen").addEventListener("click", async () => {
+  const topic = $("dialog-topic").value.trim();
+  if (!topic) { setStatus("Tulis topik dialog dulu."); $("dialog-topic").focus(); return; }
+  const btn = $("dialog-ai-gen");
+  const lang = $("dialog-ai-lang").value;
+  const spNames = dialogSpeakers.map((slug, idx) => voiceBySlug(slug)?.name || `Speaker ${idx + 1}`);
+  btn.disabled = true;
+  btn.textContent = "Membuat…";
+  setStatus("Menyusun skrip dialog via AI CLI…");
+  try {
+    const items = await invoke("generate_dialog_cli", { topic, speakers: spNames, lines: 6, lang });
+    dialogLines = items.map((it, idx) => {
+      const spIdx = spNames.findIndex((n) => n.toLowerCase() === (it.speaker || "").toLowerCase());
+      const slug = spIdx >= 0
+        ? dialogSpeakers[spIdx]
+        : dialogSpeakers[idx % Math.max(1, dialogSpeakers.length)] || voices[0]?.slug || "";
+      return { voiceSlug: slug, text: it.text, control: "" };
+    });
+    saveDialogDraft();
+    renderDialog();
+    setStatus(`Dialog AI selesai (${dialogLines.length} baris). Siap di-generate.`);
+  } catch (err) {
+    setStatus(String(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Buat Dialog (AI)";
+  }
+});
+
+$("copy-path").addEventListener("click", async () => {
+  if (!lastPlayedPath) return;
+  try {
+    await navigator.clipboard.writeText(lastPlayedPath);
+    const btn = $("copy-path");
+    btn.textContent = "Tersalin!";
+    setTimeout(() => { btn.textContent = "Salin Path"; }, 1800);
+  } catch { setStatus("Gagal menyalin path."); }
 });
 
 // ---------------- Init fitur ----------------

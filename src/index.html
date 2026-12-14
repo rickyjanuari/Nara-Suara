@@ -160,6 +160,12 @@
             <button id="use-template" class="ghost" data-i18n="use_template">Pakai Template</button>
           </div>
           <div class="toolbar-right">
+            <select id="naskah-polish-lang" title="Bahasa target untuk poles naskah AI">
+              <option value="id">Indonesia Lisan</option>
+              <option value="en">English</option>
+              <option value="sunda">Basa Sunda</option>
+            </select>
+            <button id="naskah-polish-btn" type="button" class="ghost">Poles Naskah (AI)</button>
             <button id="import-script" class="ghost" data-i18n="import_script">Import .txt/.md</button>
             <button id="example" class="ghost" data-i18n="example_script">Contoh Naskah</button>
           </div>
@@ -232,6 +238,19 @@
           <button id="dlg-add-speaker" type="button" class="ghost">+ Tambah Speaker</button>
         </div>
         <div id="dlg-speakers" class="controls-grid"></div>
+      </div>
+
+      <div class="panel-surface">
+        <label class="field-label" for="dialog-topic">Buat Dialog Otomatis (AI)</label>
+        <div class="file-row">
+          <input id="dialog-topic" type="text" placeholder="mis. Obrolan santai 2 teman soal jualan es teh modal 500 ribu" style="flex:1" />
+          <select id="dialog-ai-lang" title="Bahasa dialog">
+            <option value="id">Indonesia</option>
+            <option value="en">English</option>
+            <option value="sunda">Basa Sunda</option>
+          </select>
+          <button id="dialog-ai-gen" type="button" class="primary sm">Buat Dialog (AI)</button>
+        </div>
       </div>
 
       <div class="action-group">
@@ -480,7 +499,10 @@
       <div class="player-card">
         <div class="player-meta top">
           <span id="result-name"></span>
-          <button id="open-folder" class="ghost">Buka folder hasil</button>
+          <div class="toolbar-right">
+            <button id="copy-path" type="button" class="ghost" title="Salin path file audio">Salin Path</button>
+            <button id="open-folder" class="ghost" title="Tampilkan file di Finder">Tampilkan di Finder</button>
+          </div>
         </div>
         <canvas id="waveform" class="waveform" height="44" title="Klik untuk lompat ke posisi audio"></canvas>
         <audio id="player" controls></audio>
