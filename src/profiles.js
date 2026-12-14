@@ -123,7 +123,7 @@ const CONTROL_UI = {
   design: { label: "Deskripsi suara", ph: "mis. suara pria Indonesia dewasa, hangat, tempo sedang", show: true },
 };
 
-const ENGINE_LABEL = { ane: "Tercepat · ANE", fast: "Cepat · Rust/Metal", pytorch: "Kualitas Maksimum · PyTorch" };
+const ENGINE_LABEL = { ane: "Tercepat · ANE", mlx: "MLX · Qwen3-TTS", fast: "Cepat · Rust/Metal", pytorch: "Kualitas Maksimum · PyTorch" };
 
 const DICT_SEED = [
   { word: "AI", spoken: "e ai" },

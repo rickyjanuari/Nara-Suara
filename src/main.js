@@ -65,7 +65,7 @@ for (const [key, p] of Object.entries(PROFILES)) {
 }
 profileSel.value = profileKey;
 let engineKey = localStorage.getItem("narasuara-engine") || localStorage.getItem("suara-engine-v2") || "ane";
-if (!["fast", "ane", "pytorch"].includes(engineKey)) engineKey = "ane";
+if (!["fast", "ane", "mlx", "pytorch"].includes(engineKey)) engineKey = "ane";
 function renderEngineSegmented() {
   document.querySelectorAll("#engine-segmented button").forEach((b) =>
     b.classList.toggle("active", b.dataset.engine === engineKey));
@@ -327,8 +327,8 @@ $("add-voice").addEventListener("click", async () => {
 // ---------------- Teks Biasa ----------------
 let mode = "clone";
 const textEl = $("text");
-const ENGINE_RTF = { ane: 0.8, fast: 1.5, pytorch: 13.0 };
-const ENGINE_SHORT = { ane: "ANE", fast: "Metal", pytorch: "PyTorch" };
+const ENGINE_RTF = { ane: 0.8, mlx: 0.7, fast: 1.5, pytorch: 13.0 };
+const ENGINE_SHORT = { ane: "ANE", mlx: "MLX", fast: "Metal", pytorch: "PyTorch" };
 function updateCount() {
   const n = textEl.value.length;
   $("count").textContent = `${n} karakter`;
@@ -700,7 +700,7 @@ async function refreshHistory() {
 async function refreshWorkerStatus() {
   try {
     const st = await invoke("worker_status");
-    const w = engineKey === "ane" ? st.ane : engineKey === "pytorch" ? st.pytorch : null;
+    const w = engineKey === "ane" ? st.ane : engineKey === "mlx" ? st.mlx : engineKey === "pytorch" ? st.pytorch : null;
     let text, cls;
     if (st.busy) { text = `Engine ${ENGINE_LABEL[engineKey]} · sedang generate…`; cls = "busy"; }
     else if (engineKey === "fast") { text = `Engine ${ENGINE_LABEL[engineKey]} · tanpa worker persisten, hemat RAM`; cls = "off"; }
@@ -715,7 +715,7 @@ async function refreshWorkerStatus() {
     }
     $("worker-status-text").textContent = text;
     $("worker-dot").className = "dot " + cls;
-    const anyRunning = Boolean((st.ane && st.ane.running) || (st.pytorch && st.pytorch.running));
+    const anyRunning = Boolean((st.ane && st.ane.running) || (st.mlx && st.mlx.running) || (st.pytorch && st.pytorch.running));
     $("unload-ram").hidden = !anyRunning || Boolean(st.busy);
   } catch (_) { /* backend lama / belum siap */ }
 }

@@ -16,10 +16,12 @@ pub struct Worker {
 pub struct AppState {
     worker: Mutex<Option<Worker>>,
     ane_worker: Mutex<Option<Worker>>,
+    mlx_worker: Mutex<Option<Worker>>,
     pending: Mutex<Option<Sender<Result<serde_json::Value, String>>>>,
     fast_pid: Mutex<Option<u32>>,
     worker_last_activity: Mutex<Option<Instant>>,
     ane_last_activity: Mutex<Option<Instant>>,
+    mlx_last_activity: Mutex<Option<Instant>>,
     pub idle_unload_secs: u64,
     pub recording: Mutex<Option<(Child, PathBuf, Option<std::sync::mpsc::Receiver<String>>)>>,
     pub api_running: std::sync::atomic::AtomicBool,
@@ -39,10 +41,12 @@ impl Default for AppState {
         AppState {
             worker: Mutex::new(None),
             ane_worker: Mutex::new(None),
+            mlx_worker: Mutex::new(None),
             pending: Mutex::new(None),
             fast_pid: Mutex::new(None),
             worker_last_activity: Mutex::new(None),
             ane_last_activity: Mutex::new(None),
+            mlx_last_activity: Mutex::new(None),
             idle_unload_secs: idle_unload_secs(),
             recording: Mutex::new(None),
             api_running: std::sync::atomic::AtomicBool::new(false),
@@ -50,13 +54,21 @@ impl Default for AppState {
     }
 }
 
-pub fn touch_activity(state: &AppState, ane: bool) {
-    let slot = if ane { &state.ane_last_activity } else { &state.worker_last_activity };
+pub fn touch_activity(state: &AppState, kind: &str) {
+    let slot = match kind {
+        "ane" => &state.ane_last_activity,
+        "mlx" => &state.mlx_last_activity,
+        _ => &state.worker_last_activity,
+    };
     *slot.lock().unwrap() = Some(Instant::now());
 }
 
-pub fn clear_activity(state: &AppState, ane: bool) {
-    let slot = if ane { &state.ane_last_activity } else { &state.worker_last_activity };
+pub fn clear_activity(state: &AppState, kind: &str) {
+    let slot = match kind {
+        "ane" => &state.ane_last_activity,
+        "mlx" => &state.mlx_last_activity,
+        _ => &state.worker_last_activity,
+    };
     *slot.lock().unwrap() = None;
 }
 
@@ -69,9 +81,10 @@ pub fn reap_idle_workers(state: &AppState) {
         return;
     }
     let limit = Duration::from_secs(secs);
-    for (ane, slot, last) in [
-        (false, &state.worker, &state.worker_last_activity),
-        (true, &state.ane_worker, &state.ane_last_activity),
+    for (kind, slot, last) in [
+        ("pytorch", &state.worker, &state.worker_last_activity),
+        ("ane", &state.ane_worker, &state.ane_last_activity),
+        ("mlx", &state.mlx_worker, &state.mlx_last_activity),
     ] {
         let idle_long_enough = last.lock().unwrap()
             .map(|t| t.elapsed() >= limit).unwrap_or(false);
@@ -91,7 +104,7 @@ pub fn reap_idle_workers(state: &AppState) {
             let _ = w.child.kill();
             let _ = w.child.wait();
         }
-        clear_activity(state, ane);
+        clear_activity(state, kind);
     }
 }
 
@@ -112,6 +125,7 @@ pub fn worker_status(state: State<AppState>) -> serde_json::Value {
         "busy": state.pending.lock().unwrap().is_some(),
         "idle_unload_secs": secs,
         "ane": info(&state.ane_worker, &state.ane_last_activity),
+        "mlx": info(&state.mlx_worker, &state.mlx_last_activity),
         "pytorch": info(&state.worker, &state.worker_last_activity),
     })
 }
@@ -122,11 +136,11 @@ pub fn finish_pending(state: &AppState, result: Result<serde_json::Value, String
     }
 }
 
-pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, ane: bool) -> Result<(), String> {
-    let mut guard = if ane {
-        state.ane_worker.lock().unwrap()
-    } else {
-        state.worker.lock().unwrap()
+pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, kind: &str) -> Result<(), String> {
+    let mut guard = match kind {
+        "ane" => state.ane_worker.lock().unwrap(),
+        "mlx" => state.mlx_worker.lock().unwrap(),
+        _ => state.worker.lock().unwrap(),
     };
     if let Some(w) = guard.as_mut() {
         match w.child.try_wait() {
@@ -135,15 +149,14 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, ane: bool) -> Res
         }
     }
     let base = base_dir();
-    let (python, script, log_name) = if ane {
-        (base.join("ane-env/bin/python"), base.join("ane_worker.py"), "ane-worker.log")
-    } else {
-        (base.join(".venv/bin/python"), base.join("worker.py"), "worker.log")
+    let (python, script, log_name, label) = match kind {
+        "ane" => (base.join("ane-env/bin/python"), base.join("ane_worker.py"), "ane-worker.log", "ANE"),
+        "mlx" => (base.join("ane-env/bin/python"), base.join("mlx_worker.py"), "mlx-worker.log", "MLX"),
+        _ => (base.join(".venv/bin/python"), base.join("worker.py"), "worker.log", "PyTorch"),
     };
     if !python.exists() || !script.exists() {
         return Err(format!(
-            "Engine {} tidak ditemukan di {}. Pakai engine lain, atau pastikan folder voxcpm-ricky masih ada.",
-            if ane { "ANE" } else { "PyTorch" },
+            "Engine {label} tidak ditemukan di {}. Pakai engine lain, atau pastikan folder voxcpm-ricky masih ada.",
             base.display()
         ));
     }
@@ -163,6 +176,7 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, ane: bool) -> Res
     let stdout = child.stdout.take().ok_or("Stdout worker tidak tersedia.")?;
 
     let app2 = app.clone();
+    let kind_owned = kind.to_string();
     std::thread::spawn(move || {
         let reader = BufReader::new(stdout);
         for line in reader.lines() {
@@ -175,7 +189,7 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, ane: bool) -> Res
                 Ok(v) => {
                     let _ = app2.emit("worker-event", &v);
                     let st = app2.state::<AppState>();
-                    touch_activity(&st, ane);
+                    touch_activity(&st, &kind_owned);
                     match v.get("type").and_then(|t| t.as_str()) {
                         Some("done") => finish_pending(&st, Ok(v.clone())),
                         Some("error") => {
@@ -199,12 +213,12 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, ane: bool) -> Res
         }
         // Worker exited (crash, stop, or idle auto-unload).
         let st = app2.state::<AppState>();
-        if ane {
-            *st.ane_worker.lock().unwrap() = None;
-        } else {
-            *st.worker.lock().unwrap() = None;
+        match kind_owned.as_str() {
+            "ane" => *st.ane_worker.lock().unwrap() = None,
+            "mlx" => *st.mlx_worker.lock().unwrap() = None,
+            _ => *st.worker.lock().unwrap() = None,
         }
-        clear_activity(&st, ane);
+        clear_activity(&st, &kind_owned);
         finish_pending(
             &st,
             Err("Worker berhenti di tengah jalan. Coba generate lagi — model akan dimuat ulang.".into()),
@@ -217,7 +231,7 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, ane: bool) -> Res
 
     *guard = Some(Worker { child, stdin });
     drop(guard);
-    touch_activity(state, ane);
+    touch_activity(state, kind);
     Ok(())
 }
 
@@ -225,7 +239,7 @@ pub async fn send_request(
     app: &AppHandle,
     state: &State<'_, AppState>,
     mut req: serde_json::Value,
-    ane: bool,
+    kind: &str,
 ) -> Result<serde_json::Value, String> {
     if let Some(obj) = req.as_object_mut() {
         let cfg = crate::storage::load_store("settings");
@@ -245,18 +259,18 @@ pub async fn send_request(
     if state.pending.lock().unwrap().is_some() {
         return Err("Masih ada proses generate yang berjalan.".into());
     }
-    touch_activity(state, ane);
+    touch_activity(state, kind);
     let (tx, rx) = channel::<Result<serde_json::Value, String>>();
     *state.pending.lock().unwrap() = Some(tx);
-    if let Err(e) = ensure_worker(app, state, ane) {
+    if let Err(e) = ensure_worker(app, state, kind) {
         *state.pending.lock().unwrap() = None;
         return Err(e);
     }
     {
-        let mut guard = if ane {
-            state.ane_worker.lock().unwrap()
-        } else {
-            state.worker.lock().unwrap()
+        let mut guard = match kind {
+            "ane" => state.ane_worker.lock().unwrap(),
+            "mlx" => state.mlx_worker.lock().unwrap(),
+            _ => state.worker.lock().unwrap(),
         };
         let w = guard.as_mut().ok_or("Worker tidak berjalan.")?;
         writeln!(w.stdin, "{req}")
@@ -272,7 +286,7 @@ pub async fn send_request(
     })
     .await
     .map_err(|e| format!("Proses generate terputus: {e}"))?;
-    touch_activity(state, ane);
+    touch_activity(state, kind);
     result
 }
 
@@ -482,7 +496,7 @@ pub async fn generate_to_file(
         "out": out.to_string_lossy(), "ref": ref_path, "prompt_text": prompt_text,
     });
     let eng = engine.clone().unwrap_or_else(|| "pytorch".into());
-    let result = send_request(app, state, req, engine.as_deref() == Some("ane")).await;
+    let result = send_request(app, state, req, &eng).await;
     if result.is_ok() {
         crate::features::write_provenance(&out, &eng, &slug, &text, "single");
     }
@@ -589,7 +603,7 @@ pub async fn segments_to_dir(
         "id": stamp, "type": "segments", "mode": mode,
         "segments": segments, "out_dir": out_dir.to_string_lossy(),
     });
-    let result = send_request(app, state, req, engine.as_deref() == Some("ane")).await;
+    let result = send_request(app, state, req, &eng).await;
     if result.is_ok() {
         crate::features::write_provenance(&out_dir, &eng, "multi", &prov_text, "naskah");
     }
@@ -616,12 +630,16 @@ pub fn unload_workers(state: State<AppState>) -> Result<bool, String> {
         return Err("Tidak bisa membebaskan RAM saat sedang generate.".into());
     }
     let mut unloaded = false;
-    for (ane, slot) in [(false, &state.worker), (true, &state.ane_worker)] {
+    for (kind, slot) in [
+        ("pytorch", &state.worker),
+        ("ane", &state.ane_worker),
+        ("mlx", &state.mlx_worker),
+    ] {
         let mut guard = slot.lock().unwrap();
         if let Some(mut w) = guard.take() {
             let _ = w.child.kill();
             let _ = w.child.wait();
-            clear_activity(&state, ane);
+            clear_activity(&state, kind);
             unloaded = true;
         }
     }
@@ -634,7 +652,7 @@ pub fn stop(state: State<AppState>) -> Result<(), String> {
         let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
     }
     let mut signalled = false;
-    for slot in [&state.worker, &state.ane_worker] {
+    for slot in [&state.worker, &state.ane_worker, &state.mlx_worker] {
         let guard = slot.lock().unwrap();
         if let Some(w) = guard.as_ref() {
             let _ = Command::new("/bin/kill")
