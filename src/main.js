@@ -40,6 +40,7 @@ document.querySelectorAll("#engine-segmented button").forEach((btn) => {
     localStorage.setItem("narasuara-engine", engineKey);
     renderEngineSegmented();
     updateEngineNote();
+    updateCount();
     refreshWorkerStatus();
   });
 });
@@ -167,6 +168,35 @@ function renderVoiceList() {
       <div class="hist-date">${v.duration_s ? v.duration_s.toFixed(1) + " detik · " : ""}${badges}</div>`;
     info.querySelector(".hist-name").textContent = v.name;
     li.appendChild(info);
+    const editBtn = document.createElement("button");
+    editBtn.className = "ghost";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      const existing = li.querySelector(".voice-edit-form");
+      if (existing) { existing.remove(); return; }
+      const form = document.createElement("div");
+      form.className = "voice-edit-form";
+      form.innerHTML = `<input type="text" class="ve-name" placeholder="Nama suara" />
+        <textarea class="ve-tr" rows="2" placeholder="Transkrip persis (untuk mode Ultimate)"></textarea>
+        <div class="actions"><button type="button" class="primary sm ve-save">Simpan</button>
+        <button type="button" class="ghost ve-cancel">Batal</button></div>`;
+      form.querySelector(".ve-name").value = v.name;
+      form.querySelector(".ve-tr").value = v.transcript || "";
+      form.querySelector(".ve-cancel").addEventListener("click", () => form.remove());
+      form.querySelector(".ve-save").addEventListener("click", async () => {
+        try {
+          await invoke("update_voice", {
+            slug: v.slug,
+            name: form.querySelector(".ve-name").value.trim(),
+            transcript: form.querySelector(".ve-tr").value.trim() || null,
+          });
+          setStatus(`Suara "${v.name}" diperbarui.`);
+          await refreshVoices();
+        } catch (err) { setStatus(String(err)); }
+      });
+      li.appendChild(form);
+    });
+    li.appendChild(editBtn);
     if (!v.is_default) {
       const del = document.createElement("button");
       del.className = "ghost danger-text";
@@ -223,13 +253,18 @@ $("add-voice").addEventListener("click", async () => {
 // ---------------- Teks Biasa ----------------
 let mode = "clone";
 const textEl = $("text");
+const ENGINE_RTF = { ane: 0.8, fast: 1.5, pytorch: 13.0 };
+const ENGINE_SHORT = { ane: "ANE", fast: "Metal", pytorch: "PyTorch" };
 function updateCount() {
   const n = textEl.value.length;
   $("count").textContent = `${n} karakter`;
   const sec = Math.round(n / 14);
-  $("estimate").textContent = sec < 60
-    ? `perkiraan durasi ±${sec} detik`
-    : `perkiraan durasi ±${Math.floor(sec / 60)} mnt ${sec % 60} dtk`;
+  const durStr = sec < 60 ? `±${sec} dtk` : `±${Math.floor(sec / 60)} mnt ${sec % 60} dtk`;
+  const proc = Math.round(sec * (ENGINE_RTF[engineKey] || 1));
+  const procStr = proc < 60 ? `±${proc} dtk` : `±${Math.floor(proc / 60)} mnt ${proc % 60} dtk`;
+  $("estimate").textContent = sec > 0
+    ? `durasi ${durStr} · proses ${procStr} (${ENGINE_SHORT[engineKey] || engineKey})`
+    : `durasi ±0 dtk`;
 }
 textEl.addEventListener("input", updateCount);
 updateCount();
@@ -340,9 +375,16 @@ function splitScenes() {
   const parsed = parseScenes($("script").value);
   if (!parsed.length) { setStatus("Naskahnya masih kosong."); return; }
   const defaultVoice = $("voice-select").value || voices[0]?.slug || "";
+  const matchSpeaker = (sp) => {
+    if (!sp) return defaultVoice;
+    const q = sp.toLowerCase();
+    const hit = voices.find((v) =>
+      v.name.toLowerCase() === q || v.slug.toLowerCase() === q || v.name.toLowerCase().includes(q));
+    return hit ? hit.slug : defaultVoice;
+  };
   scenes = parsed.map((s) => ({
     text: s.text, role: s.role, styleIdx: styleForRole(s.role),
-    voiceSlug: defaultVoice, custom: "", normalized: "", normDirty: false,
+    voiceSlug: matchSpeaker(s.speaker), custom: "", normalized: "", normDirty: false,
   }));
   renderScenes();
   setStatus(`${scenes.length} scene siap. Atur gaya & suara tiap scene, lalu Generate Semua Scene.`);
@@ -1222,6 +1264,40 @@ document.addEventListener("keydown", (e) => {
       e.preventDefault();
       if (player.paused) player.play(); else player.pause();
     }
+  }
+});
+
+// ---------------- Backup & Restore ----------------
+$("backup-export").addEventListener("click", async () => {
+  const [settings, dict, profiles] = await Promise.all([
+    invoke("store_get", { name: "settings" }),
+    invoke("store_get", { name: "dictionary" }),
+    invoke("store_get", { name: "profiles" }),
+  ]);
+  const bundle = { version: "0.4.0", exported_at: new Date().toISOString(), settings, dictionary: dict, profiles };
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `narasuara-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  $("backup-status").textContent = "Backup diunduh.";
+  setTimeout(() => { $("backup-status").textContent = ""; }, 2500);
+});
+
+$("backup-import").addEventListener("click", async () => {
+  try {
+    const path = await invoke("pick_file", { kind: "json" });
+    if (!path) return;
+    const raw = await invoke("read_text_file", { path });
+    const data = JSON.parse(raw);
+    if (data.settings) await invoke("store_save", { name: "settings", data: data.settings });
+    if (data.dictionary) await invoke("store_save", { name: "dictionary", data: data.dictionary });
+    if (data.profiles) await invoke("store_save", { name: "profiles", data: data.profiles });
+    await Promise.all([loadDictionary(), loadCustomProfiles(), loadQualitySettings()]);
+    $("backup-status").textContent = "Backup berhasil dipulihkan.";
+    setTimeout(() => { $("backup-status").textContent = ""; }, 3000);
+  } catch (err) {
+    $("backup-status").textContent = "Gagal import backup: " + err;
   }
 });
 

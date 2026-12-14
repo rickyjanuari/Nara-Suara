@@ -35,6 +35,15 @@ test("parseScenes splits tagged scenes and extracts roles", () => {
   assert.equal(scenes[2].role, "closing");
 });
 
+test("parseScenes extracts speaker prefix for dialogue mode", () => {
+  const script = `Ricky: Halo, apa kabar?\n\n[Isi] Teman: Baik banget!`;
+  const scenes = parseScenes(script);
+  assert.equal(scenes[0].speaker, "Ricky");
+  assert.equal(scenes[0].text, "Halo, apa kabar?");
+  assert.equal(scenes[1].speaker, "Teman");
+  assert.equal(scenes[1].text, "Baik banget!");
+});
+
 test("applyDictionary replaces whole words case-insensitively", () => {
   const dict = [
     { word: "UI", spoken: "yu-ai" },

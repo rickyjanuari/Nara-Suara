@@ -150,13 +150,19 @@
         role = MARKER_ROLE[m[1].trim().toLowerCase()] || null;
         text = text.slice(m[0].length).trim();
       }
+      let speaker = null;
+      const sp = text.match(/^([\p{L}\p{N}][\p{L}\p{N} _-]{0,23}):\s+(.+)$/u);
+      if (sp && !/^https?$/i.test(sp[1])) {
+        speaker = sp[1].trim();
+        text = sp[2].trim();
+      }
       if (!role) {
         if (i === 0) role = "hook";
         else if (i === blocks.length - 1 && blocks.length > 1) role = "closing";
         else if (/Rp|\d|%/.test(text)) role = "numbers";
         else role = "explanation";
       }
-      return { text, role };
+      return { text, role, speaker };
     });
   }
 

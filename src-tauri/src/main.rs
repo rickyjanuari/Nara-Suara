@@ -48,6 +48,7 @@ fn main() {
             voices::list_voices,
             storage::pick_audio_file,
             voices::add_voice,
+            voices::update_voice,
             voices::delete_voice,
             storage::store_get,
             storage::store_save,

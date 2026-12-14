@@ -359,6 +359,18 @@
       </div>
 
       <div class="section-block">
+        <label class="field-label">Backup &amp; Restore</label>
+        <div class="player-card">
+          <p class="note">Simpan semua pengaturan kualitas, kamus pengucapan, dan profil channel custom ke satu file JSON agar aman saat pindah Mac.</p>
+          <div class="actions">
+            <button id="backup-export" class="primary sm">Export Backup (.json)</button>
+            <button id="backup-import" class="ghost big">Import Backup (.json)</button>
+            <span id="backup-status" class="note"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
         <label class="field-label" data-i18n="settings_api">API lokal (Tayang Studio / otomasi)</label>
         <div class="player-card">
           <p class="note" data-i18n="api_note">Server HTTP hanya di 127.0.0.1, mati secara bawaan. Semua endpoint kecuali /health butuh token.</p>

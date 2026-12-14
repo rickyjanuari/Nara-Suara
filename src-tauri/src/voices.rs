@@ -160,6 +160,37 @@ pub fn add_voice(
 }
 
 #[tauri::command]
+pub fn update_voice(
+    slug: String,
+    name: String,
+    transcript: Option<String>,
+) -> Result<serde_json::Value, String> {
+    if slug.contains('/') || slug.contains('\\') || slug.contains("..") {
+        return Err("Slug suara tidak valid.".into());
+    }
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Nama suara tidak boleh kosong.".into());
+    }
+    let meta_path = voices_dir().join(&slug).join("meta.json");
+    if !meta_path.exists() {
+        return Err("Suara tidak ditemukan.".into());
+    }
+    let mut meta: serde_json::Value = std::fs::read_to_string(&meta_path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    meta["name"] = serde_json::json!(name);
+    meta["transcript"] = match transcript.filter(|t| !t.trim().is_empty()) {
+        Some(t) => serde_json::json!(t.trim()),
+        None => serde_json::Value::Null,
+    };
+    let s = serde_json::to_string_pretty(&meta).unwrap_or_default();
+    std::fs::write(&meta_path, s).map_err(|e| format!("Gagal menyimpan meta suara: {e}"))?;
+    Ok(meta)
+}
+
+#[tauri::command]
 pub fn delete_voice(slug: String) -> Result<(), String> {
     let meta: serde_json::Value = std::fs::read_to_string(
         voices_dir().join(&slug).join("meta.json"))
