@@ -46,8 +46,6 @@ def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed,
         kw = {"mode": "clone_continuation",
               "voice_clone_prompt": voice_prompt(
                   model, ref, "clone_continuation", prompt_text)}
-        if control:
-            kw["instruct"] = control
     else:
         kw = {"mode": "clone",
               "voice_clone_prompt": voice_prompt(model, ref, "clone", None)}

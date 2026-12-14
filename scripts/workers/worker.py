@@ -43,8 +43,6 @@ def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed,
     elif mode == "ultimate" and prompt_text:
         kw = {"reference_wav_path": ref, "prompt_wav_path": ref,
               "prompt_text": prompt_text}
-        if control:
-            gen_text = f"({control}){chunk}"
     else:
         kw = {"reference_wav_path": ref}
         if control:

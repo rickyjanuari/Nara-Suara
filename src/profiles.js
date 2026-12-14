@@ -119,7 +119,7 @@ const PROFILES = {
 
 const CONTROL_UI = {
   clone: { label: "Gaya bicara (opsional)", ph: "mis. sedikit lebih cepat, nada ceria", show: true },
-  ultimate: { label: "Gaya bicara (opsional)", ph: "mis. sedikit lebih cepat, nada ceria", show: true },
+  ultimate: { label: "Gaya bicara (mengikuti rekaman referensi)", ph: "", show: false },
   design: { label: "Deskripsi suara", ph: "mis. suara pria Indonesia dewasa, hangat, tempo sedang", show: true },
 };
 
