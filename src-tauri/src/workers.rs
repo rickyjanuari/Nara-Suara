@@ -255,6 +255,11 @@ pub async fn send_request(
             let v = cfg.get("pause_s").and_then(|v| v.as_f64()).unwrap_or(0.30).clamp(0.0, 1.5);
             obj.insert("pause_s".into(), serde_json::json!(v));
         }
+        if kind == "mlx" && !obj.contains_key("mlx_model") {
+            if let Some(m) = cfg.get("mlx_model").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                obj.insert("mlx_model".into(), serde_json::json!(m));
+            }
+        }
     }
     if state.pending.lock().unwrap().is_some() {
         return Err("Masih ada proses generate yang berjalan.".into());

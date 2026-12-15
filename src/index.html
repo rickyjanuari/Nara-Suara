@@ -104,14 +104,18 @@
             <span id="estimate">perkiraan durasi ±0 detik</span>
           </div>
           <div class="toolbar-right">
-            <select id="polish-lang" title="Bahasa target untuk poles teks AI">
-              <option value="sunda">Basa Sunda</option>
+            <select id="polish-lang" title="Bahasa target untuk terjemah & poles teks AI">
               <option value="id">Indonesia Lisan</option>
-              <option value="jawa">Basa Jawa</option>
               <option value="en">English</option>
+              <option value="sunda">Basa Sunda</option>
+              <option value="jawa">Basa Jawa</option>
               <option value="Japanese">Jepang</option>
-              <option value="Arabic">Arab</option>
               <option value="Korean">Korea</option>
+              <option value="Mandarin Chinese">Mandarin</option>
+              <option value="Arabic">Arab</option>
+              <option value="Spanish">Spanyol</option>
+              <option value="French">Prancis</option>
+              <option value="German">Jerman</option>
             </select>
             <button id="polish-btn" type="button" class="ghost" title="Analisa & poles teks agar natural dibacakan TTS">Poles Teks (AI)</button>
             <button id="preview-norm" type="button" class="ghost" title="Lihat teks setelah kamus & normalisasi angka">Cek Bacaan</button>
@@ -435,6 +439,16 @@
             <label class="mini-label inline" for="chunk-pause">Jeda kalimat</label>
             <input id="chunk-pause" type="range" min="0" max="1.0" step="0.05" value="0.30" />
             <span id="chunk-pause-val" class="note mono">0.30 dtk</span>
+          </div>
+          <div class="file-row">
+            <label class="mini-label inline" for="mlx-model-select">Model Engine MLX</label>
+            <select id="mlx-model-select" style="flex:1">
+              <option value="mlx-community/chatterbox-turbo-fp16">Chatterbox Turbo (EN cepat &amp; ekspresif)</option>
+              <option value="mlx-community/VoxCPM2-bf16">VoxCPM2 MLX (ID &amp; EN)</option>
+              <option value="mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16">Qwen3-TTS 1.7B (Multibahasa)</option>
+              <option value="mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16">Qwen3-TTS 0.6B (Ringan)</option>
+              <option value="mlx-community/Kokoro-82M-bf16">Kokoro-82M (EN instan ~0.08×)</option>
+            </select>
           </div>
           <div class="actions">
             <button id="save-quality" class="primary sm">Simpan Pengaturan Suara</button>

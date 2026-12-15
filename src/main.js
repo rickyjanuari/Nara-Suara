@@ -1374,6 +1374,9 @@ async function loadQualitySettings() {
   $("cfg-value").value = s.cfg_value ?? 1.7;
   $("infer-steps").value = s.steps ?? 20;
   $("chunk-pause").value = s.pause_s ?? 0.30;
+  if ($("mlx-model-select")) {
+    $("mlx-model-select").value = s.mlx_model || "mlx-community/chatterbox-turbo-fp16";
+  }
   updateQualityLabels();
 }
 ["cfg-value", "infer-steps", "chunk-pause"].forEach((id) =>
@@ -1383,6 +1386,7 @@ $("save-quality").addEventListener("click", async () => {
   s.cfg_value = parseFloat($("cfg-value").value);
   s.steps = parseInt($("infer-steps").value, 10);
   s.pause_s = parseFloat($("chunk-pause").value);
+  if ($("mlx-model-select")) s.mlx_model = $("mlx-model-select").value;
   await invoke("store_save", { name: "settings", data: s });
   $("quality-status").textContent = "Tersimpan.";
   setTimeout(() => { $("quality-status").textContent = ""; }, 2500);
@@ -1800,7 +1804,12 @@ $("polish-btn").addEventListener("click", async () => {
     localStorage.setItem("narasuara-draft-text", polished);
     updateCount();
     refreshNormPreview();
-    setStatus("Teks selesai dipoles oleh AI CLI. Siap di-generate.");
+    if (!["id", "sunda", "jawa"].includes(targetLang) && mode === "ultimate") {
+      document.querySelector('.mode[data-mode="clone"]')?.click();
+      setStatus("Teks selesai dipoles (mode otomatis pindah ke Clone agar aksen bahasa asing fasih).");
+    } else {
+      setStatus("Teks selesai dipoles oleh AI CLI. Siap di-generate.");
+    }
   } catch (err) {
     setStatus(String(err));
   } finally {

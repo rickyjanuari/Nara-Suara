@@ -17,9 +17,9 @@ _model = None
 _loaded_id = None
 
 
-def load_model():
+def load_model(model_id=None):
     global _model, _loaded_id
-    model_id = os.environ.get("NARASUARA_MLX_MODEL") or DEFAULT_MLX_MODEL
+    model_id = model_id or os.environ.get("NARASUARA_MLX_MODEL") or DEFAULT_MLX_MODEL
     if _model is not None and _loaded_id == model_id:
         return _model
     wc.emit({"type": "status", "msg": f"Memuat model MLX ({model_id.split('/')[-1]})…"})
@@ -69,10 +69,10 @@ def main():
         ready_msg="Worker MLX siap. Model dimuat saat generate pertama.",
         err_prefix="Gagal generate (MLX)",
         on_single=lambda req: wc.handle_single(
-            req, load_model, lambda m: getattr(m, "sample_rate", 24000), gen_chunk,
+            req, lambda: load_model(req.get("mlx_model")), lambda m: getattr(m, "sample_rate", 24000), gen_chunk,
             engine_suffix=" (engine MLX)", subtype="PCM_16"),
         on_segments=lambda req: wc.handle_segments(
-            req, load_model, lambda m: getattr(m, "sample_rate", 24000), gen_chunk,
+            req, lambda: load_model(req.get("mlx_model")), lambda m: getattr(m, "sample_rate", 24000), gen_chunk,
             engine_suffix=" (engine MLX)", subtype="PCM_16"),
     )
 
