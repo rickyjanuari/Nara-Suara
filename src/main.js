@@ -1377,6 +1377,23 @@ async function loadQualitySettings() {
   if ($("mlx-model-select")) {
     $("mlx-model-select").value = s.mlx_model || "mlx-community/chatterbox-turbo-fp16";
   }
+  if ($("lora-enabled")) $("lora-enabled").checked = s.lora_enabled !== false;
+  if ($("lora-select")) {
+    const loras = await invoke("list_loras").catch(() => []);
+    const sel = $("lora-select");
+    sel.innerHTML = "";
+    if (!loras.length) {
+      sel.innerHTML = '<option value="">(belum ada LoRA di ~/voxcpm-ricky/lora/)</option>';
+    } else {
+      for (const name of loras) {
+        const o = document.createElement("option");
+        o.value = name;
+        o.textContent = name === "default" ? "LoRA Utama (~/voxcpm-ricky/lora)" : name;
+        sel.appendChild(o);
+      }
+      if (s.lora_name && loras.includes(s.lora_name)) sel.value = s.lora_name;
+    }
+  }
   updateQualityLabels();
 }
 ["cfg-value", "infer-steps", "chunk-pause"].forEach((id) =>
@@ -1387,6 +1404,8 @@ $("save-quality").addEventListener("click", async () => {
   s.steps = parseInt($("infer-steps").value, 10);
   s.pause_s = parseFloat($("chunk-pause").value);
   if ($("mlx-model-select")) s.mlx_model = $("mlx-model-select").value;
+  if ($("lora-enabled")) s.lora_enabled = $("lora-enabled").checked;
+  if ($("lora-select")) s.lora_name = $("lora-select").value || "default";
   await invoke("store_save", { name: "settings", data: s });
   $("quality-status").textContent = "Tersimpan.";
   setTimeout(() => { $("quality-status").textContent = ""; }, 2500);
@@ -1880,6 +1899,74 @@ $("copy-path").addEventListener("click", async () => {
     btn.textContent = "Tersalin!";
     setTimeout(() => { btn.textContent = "Salin Path"; }, 1800);
   } catch { setStatus("Gagal menyalin path."); }
+});
+
+// ---------------- A/B Compare & Intro/Outro ----------------
+$("ab-test")?.addEventListener("click", async () => {
+  if (generating) return;
+  const raw = textEl.value.trim();
+  if (!raw) { setStatus("Tulis dulu 1 kalimat untuk dibandingkan A/B."); textEl.focus(); return; }
+  const first = (raw.match(/^.+?[.!?…](?=\s|$)/s)?.[0] || raw.slice(0, 120)).trim();
+  const text = applyDictionary(first, dictionary);
+  const voice = voiceBySlug($("voice-select").value);
+  const engA = engineKey;
+  const engB = engA === "ane" ? "fast" : "ane";
+  setGenerating(true);
+  $("bar-fill").style.width = "10%";
+  setStatus(`A/B Test: generate Take A (${ENGINE_SHORT[engA] || engA})…`);
+  try {
+    const common = {
+      text, mode, control: $("control").value.trim(),
+      refPath: mode === "design" ? null : (voice?.ref_path || null),
+      promptText: mode === "ultimate" ? (voice?.transcript || null) : null,
+    };
+    const resA = await invoke("generate", { ...common, engine: engA });
+    $("bar-fill").style.width = "55%";
+    setStatus(`A/B Test: generate Take B (${ENGINE_SHORT[engB] || engB})…`);
+    const resB = await invoke("generate", { ...common, engine: engB });
+    const [b64A, b64B] = await Promise.all([
+      invoke("read_audio_base64", { path: resA.out }),
+      invoke("read_audio_base64", { path: resB.out }),
+    ]);
+    $("ab-label-a").textContent = `Take A · ${ENGINE_SHORT[engA] || engA} (${resA.duration_s} dtk)`;
+    $("ab-label-b").textContent = `Take B · ${ENGINE_SHORT[engB] || engB} (${resB.duration_s} dtk)`;
+    $("ab-player-a").src = `data:audio/wav;base64,${b64A}`;
+    $("ab-player-b").src = `data:audio/wav;base64,${b64B}`;
+    $("ab-result").hidden = false;
+    $("bar-fill").style.width = "100%";
+    setStatus("A/B Test selesai — bandingkan Take A dan Take B di bawah.");
+    await refreshHistory();
+  } catch (err) {
+    setStatus("Gagal A/B Test: " + err);
+  } finally {
+    setGenerating(false);
+    refreshWorkerStatus();
+  }
+});
+
+let introPath = null;
+let outroPath = null;
+$("pick-intro")?.addEventListener("click", async () => {
+  const p = await invoke("pick_audio_file");
+  if (p) { introPath = p; $("intro-name").textContent = p.split("/").pop(); }
+});
+$("pick-outro")?.addEventListener("click", async () => {
+  const p = await invoke("pick_audio_file");
+  if (p) { outroPath = p; $("outro-name").textContent = p.split("/").pop(); }
+});
+$("concat-io")?.addEventListener("click", async () => {
+  if (!lastNaskahDir) { setStatus("Generate naskah dulu sebelum gabung intro/outro."); return; }
+  setStatus("Menggabungkan intro / outro…");
+  try {
+    const res = await invoke("concat_intro_outro", {
+      path: `${lastNaskahDir}/full.wav`, intro: introPath, outro: outroPath,
+    });
+    await playPath(res.out, res.out.split("/").pop(), "naskah-player", "naskah-result", "naskah-result-name");
+    await refreshHistory();
+    setStatus(`Intro/outro digabung (${res.duration_s.toFixed(1)} dtk): ${res.out.split("/").pop()}`);
+  } catch (err) {
+    setStatus(String(err));
+  }
 });
 
 // ---------------- Init fitur ----------------

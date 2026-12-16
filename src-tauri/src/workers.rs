@@ -260,6 +260,17 @@ pub async fn send_request(
                 obj.insert("mlx_model".into(), serde_json::json!(m));
             }
         }
+        if kind == "pytorch" {
+            if !obj.contains_key("lora_enabled") {
+                let en = cfg.get("lora_enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                obj.insert("lora_enabled".into(), serde_json::json!(en));
+            }
+            if !obj.contains_key("lora_name") {
+                if let Some(n) = cfg.get("lora_name").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                    obj.insert("lora_name".into(), serde_json::json!(n));
+                }
+            }
+        }
     }
     if state.pending.lock().unwrap().is_some() {
         return Err("Masih ada proses generate yang berjalan.".into());

@@ -62,6 +62,8 @@ fn main() {
             storage::list_ai_models,
             audio::export_audio,
             audio::process_audio,
+            audio::list_loras,
+            audio::concat_intro_outro,
             audio::mix_music,
             workers::regenerate_scene,
             voices::start_recording,

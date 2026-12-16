@@ -370,6 +370,91 @@ pub fn process_audio(
 }
 
 #[tauri::command]
+pub fn list_loras() -> Vec<String> {
+    let dir = base_dir().join("lora");
+    let mut out = Vec::new();
+    let has_weights = |p: &std::path::Path| {
+        std::fs::read_dir(p)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| {
+                let name = e.file_name().to_string_lossy().to_lowercase();
+                name.ends_with(".safetensors") || name.ends_with(".ckpt") || name.ends_with(".pt")
+            })
+    };
+    if dir.is_dir() {
+        if has_weights(&dir) {
+            out.push("default".into());
+        }
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() && has_weights(&p) {
+                    if let Some(n) = p.file_name().and_then(|x| x.to_str()) {
+                        out.push(n.to_string());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub fn concat_intro_outro(
+    path: String,
+    intro: Option<String>,
+    outro: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let main = ensure_in_outputs(&path)?;
+    let mut inputs: Vec<PathBuf> = Vec::new();
+    if let Some(i) = intro.filter(|s| !s.trim().is_empty()) {
+        let p = PathBuf::from(&i);
+        if !p.exists() { return Err("File intro tidak ditemukan.".into()); }
+        inputs.push(p);
+    }
+    inputs.push(main.clone());
+    if let Some(o) = outro.filter(|s| !s.trim().is_empty()) {
+        let p = PathBuf::from(&o);
+        if !p.exists() { return Err("File outro tidak ditemukan.".into()); }
+        inputs.push(p);
+    }
+    if inputs.len() < 2 {
+        return Err("Pilih file intro atau outro terlebih dahulu.".into());
+    }
+    let stem = main.file_stem().and_then(|s| s.to_str()).unwrap_or("full");
+    let dst = main.with_file_name(format!("{stem}-intro-outro.wav"));
+    let mut cmd = Command::new(ffmpeg_bin());
+    cmd.args(["-y", "-v", "error"]);
+    for p in &inputs {
+        cmd.arg("-i").arg(p);
+    }
+    let n = inputs.len();
+    let mut filter = String::new();
+    for idx in 0..n {
+        filter.push_str(&format!("[{idx}:a]aformat=sample_rates=44100:channel_layouts=mono[a{idx}];"));
+    }
+    for idx in 0..n {
+        filter.push_str(&format!("[a{idx}]"));
+    }
+    filter.push_str(&format!("concat=n={n}:v=0:a=1[out]"));
+    let status = cmd
+        .args(["-filter_complex", &filter, "-map", "[out]"])
+        .arg(&dst)
+        .status()
+        .map_err(|e| format!("ffmpeg tidak bisa dijalankan: {e}"))?;
+    if !status.success() || !dst.exists() {
+        return Err("Gagal menggabungkan intro/outro dengan ffmpeg.".into());
+    }
+    Ok(serde_json::json!({
+        "out": dst.to_string_lossy(),
+        "duration_s": probe_duration(&dst).unwrap_or(0.0),
+    }))
+}
+
+#[tauri::command]
 pub fn delete_output(path: String) -> Result<(), String> {
     let p = ensure_in_outputs(&path)?;
     if p == outputs_dir() {

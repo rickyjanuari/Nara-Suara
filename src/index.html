@@ -149,10 +149,21 @@
         <div class="action-group">
           <button id="generate" class="primary" data-i18n="generate">Generate suara</button>
           <button id="preview-sentence" class="ghost big" title="Tes cepat kalimat pertama saja">Tes 1 Kalimat</button>
+          <button id="ab-test" class="ghost big" title="Bandingkan 1 kalimat di 2 engine (ANE vs PyTorch/Metal)">Bandingkan A/B</button>
           <button id="queue-text" class="ghost big" data-i18n="add_queue">+ Antrean</button>
           <button id="stop" class="danger" hidden>Berhenti</button>
         </div>
         <p class="note first-note">Engine Tercepat (ANE): ±0,8× durasi audio, model dimuat ±3 detik sekali. Worker idle mati otomatis setelah 10 menit.</p>
+      </div>
+      <div id="ab-result" class="panel-surface controls-grid" hidden>
+        <div class="field">
+          <label class="field-label" id="ab-label-a">Take A</label>
+          <audio id="ab-player-a" controls></audio>
+        </div>
+        <div class="field">
+          <label class="field-label" id="ab-label-b">Take B</label>
+          <audio id="ab-player-b" controls></audio>
+        </div>
       </div>
     </section>
 
@@ -247,6 +258,15 @@
             <input id="music-volume" type="range" min="0" max="100" value="35" />
             <span id="music-volume-val" class="note mono">35%</span>
             <button id="mix-music" class="primary sm" data-i18n="mix_music">Campur Musik</button>
+          </div>
+          <div class="divider"></div>
+          <label class="mini-label">Intro / Outro (gabung otomatis ke awal/akhir narasi)</label>
+          <div class="file-row">
+            <button id="pick-intro" type="button" class="ghost">Pilih Intro…</button>
+            <span id="intro-name" class="note">Tanpa intro</span>
+            <button id="pick-outro" type="button" class="ghost">Pilih Outro…</button>
+            <span id="outro-name" class="note">Tanpa outro</span>
+            <button id="concat-io" type="button" class="primary sm">Gabung Intro/Outro</button>
           </div>
         </div>
       </section>
@@ -449,6 +469,10 @@
               <option value="mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16">Qwen3-TTS 0.6B (Ringan)</option>
               <option value="mlx-community/Kokoro-82M-bf16">Kokoro-82M (EN instan ~0.08×)</option>
             </select>
+          </div>
+          <div class="file-row">
+            <label class="check"><input type="checkbox" id="lora-enabled" checked /> Aktifkan LoRA (Engine PyTorch)</label>
+            <select id="lora-select" style="flex:1"></select>
           </div>
           <div class="actions">
             <button id="save-quality" class="primary sm">Simpan Pengaturan Suara</button>
