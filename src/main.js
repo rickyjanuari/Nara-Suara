@@ -72,19 +72,52 @@ function renderEngineSegmented() {
 }
 function updateEngineNote() {
   const isPhonon = engineKey === "phonon";
-  const controlsPanel = document.querySelector("#tab-biasa .controls-grid");
-  if (controlsPanel) controlsPanel.hidden = isPhonon;
   document.querySelectorAll(".first-note").forEach((el) => el.textContent =
     engineKey === "ane"
       ? "Engine Tercepat (ANE): generate lebih cepat dari durasi audio (±0,8×), model dimuat ±3 detik sekali."
       : engineKey === "phonon"
-        ? "Engine Phonon: ultra-cepat (~7 ms) khusus Bahasa Inggris dengan suara bawaan (belum mendukung clone suara lokal)."
+        ? "Engine Phonon: ultra-cepat (~7 ms) khusus Bahasa Inggris — pilih suara dari katalog Phonon di atas (tanpa clone suara lokal)."
         : engineKey === "mlx"
           ? "Engine MLX: berjalan native di Apple Silicon GPU (ganti model di Pengaturan → Model Engine MLX)."
           : engineKey === "fast"
             ? "Engine Cepat (Rust/Metal): generate ±1,5× durasi audio, tanpa muat model lama."
             : "Engine PyTorch: kualitas maksimum + otomatis memuat LoRA suaramu; generate pertama ±1–2 menit.");
+  if ($("local-voice-field")) $("local-voice-field").hidden = isPhonon;
+  if ($("mode-field")) $("mode-field").hidden = isPhonon;
+  if ($("control-wrap")) $("control-wrap").hidden = isPhonon;
+  if ($("phonon-voice-field")) $("phonon-voice-field").hidden = !isPhonon;
+  if (isPhonon) ensurePhononVoicesLoaded();
 }
+
+let phononVoicesLoaded = false;
+async function ensurePhononVoicesLoaded() {
+  if (phononVoicesLoaded) return;
+  phononVoicesLoaded = true;
+  const sel = $("phonon-voice-select");
+  if (!sel) return;
+  try {
+    const list = await invoke("list_phonon_voices");
+    const saved = localStorage.getItem("narasuara-phonon-voice") || "default";
+    sel.innerHTML = '<option value="default">Default (bawaan Phonon)</option>';
+    for (const v of list || []) {
+      const o = document.createElement("option");
+      o.value = v.name;
+      const desc = (v.description || "").slice(0, 72);
+      o.textContent = desc ? `${v.name} — ${desc}` : v.name;
+      sel.appendChild(o);
+    }
+    sel.value = (list || []).some((v) => v.name === saved) ? saved : "default";
+  } catch {
+    phononVoicesLoaded = false;
+  }
+}
+$("phonon-voice-select")?.addEventListener("change", async (e) => {
+  const voice = e.target.value || "default";
+  localStorage.setItem("narasuara-phonon-voice", voice);
+  const s = (await invoke("store_load", { name: "settings" }).catch(() => ({}))) || {};
+  s.phonon_voice = voice;
+  await invoke("store_save", { name: "settings", data: s }).catch(() => {});
+});
 document.querySelectorAll("#engine-segmented button").forEach((btn) => {
   btn.addEventListener("click", () => {
     engineKey = btn.dataset.engine;

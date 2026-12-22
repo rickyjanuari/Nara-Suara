@@ -370,6 +370,25 @@ pub fn process_audio(
 }
 
 #[tauri::command]
+pub fn list_phonon_voices() -> Result<serde_json::Value, String> {
+    let py = base_dir().join("ane-env/bin/python");
+    if !py.exists() {
+        return Ok(serde_json::json!([]));
+    }
+    let code = "import json, ptts; vs = [v for v in ptts.catalog_voices() if v.get('language') == 'en']; print(json.dumps([{'name': v['name'], 'description': v.get('description', '')} for v in vs]))";
+    let mut cmd = Command::new(&py);
+    cmd.args(["-c", code]);
+    for k in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"] {
+        cmd.env_remove(k);
+    }
+    let out = cmd.output().map_err(|e| format!("Gagal membaca katalog Phonon: {e}"))?;
+    if !out.status.success() {
+        return Ok(serde_json::json!([]));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("Format katalog Phonon tidak valid: {e}"))
+}
+
+#[tauri::command]
 pub fn list_loras() -> Vec<String> {
     let dir = base_dir().join("lora");
     let mut out = Vec::new();

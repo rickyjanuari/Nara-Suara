@@ -271,6 +271,11 @@ pub async fn send_request(
                 obj.insert("mlx_model".into(), serde_json::json!(m));
             }
         }
+        if kind == "phonon" && !obj.contains_key("phonon_voice") {
+            if let Some(v) = cfg.get("phonon_voice").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                obj.insert("phonon_voice".into(), serde_json::json!(v));
+            }
+        }
         if kind == "pytorch" {
             if !obj.contains_key("lora_enabled") {
                 let en = cfg.get("lora_enabled").and_then(|v| v.as_bool()).unwrap_or(true);
