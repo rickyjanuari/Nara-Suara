@@ -17,11 +17,13 @@ pub struct AppState {
     worker: Mutex<Option<Worker>>,
     ane_worker: Mutex<Option<Worker>>,
     mlx_worker: Mutex<Option<Worker>>,
+    phonon_worker: Mutex<Option<Worker>>,
     pending: Mutex<Option<Sender<Result<serde_json::Value, String>>>>,
     fast_pid: Mutex<Option<u32>>,
     worker_last_activity: Mutex<Option<Instant>>,
     ane_last_activity: Mutex<Option<Instant>>,
     mlx_last_activity: Mutex<Option<Instant>>,
+    phonon_last_activity: Mutex<Option<Instant>>,
     pub idle_unload_secs: u64,
     pub recording: Mutex<Option<(Child, PathBuf, Option<std::sync::mpsc::Receiver<String>>)>>,
     pub api_running: std::sync::atomic::AtomicBool,
@@ -42,11 +44,13 @@ impl Default for AppState {
             worker: Mutex::new(None),
             ane_worker: Mutex::new(None),
             mlx_worker: Mutex::new(None),
+            phonon_worker: Mutex::new(None),
             pending: Mutex::new(None),
             fast_pid: Mutex::new(None),
             worker_last_activity: Mutex::new(None),
             ane_last_activity: Mutex::new(None),
             mlx_last_activity: Mutex::new(None),
+            phonon_last_activity: Mutex::new(None),
             idle_unload_secs: idle_unload_secs(),
             recording: Mutex::new(None),
             api_running: std::sync::atomic::AtomicBool::new(false),
@@ -58,6 +62,7 @@ pub fn touch_activity(state: &AppState, kind: &str) {
     let slot = match kind {
         "ane" => &state.ane_last_activity,
         "mlx" => &state.mlx_last_activity,
+        "phonon" => &state.phonon_last_activity,
         _ => &state.worker_last_activity,
     };
     *slot.lock().unwrap() = Some(Instant::now());
@@ -67,6 +72,7 @@ pub fn clear_activity(state: &AppState, kind: &str) {
     let slot = match kind {
         "ane" => &state.ane_last_activity,
         "mlx" => &state.mlx_last_activity,
+        "phonon" => &state.phonon_last_activity,
         _ => &state.worker_last_activity,
     };
     *slot.lock().unwrap() = None;
@@ -85,6 +91,7 @@ pub fn reap_idle_workers(state: &AppState) {
         ("pytorch", &state.worker, &state.worker_last_activity),
         ("ane", &state.ane_worker, &state.ane_last_activity),
         ("mlx", &state.mlx_worker, &state.mlx_last_activity),
+        ("phonon", &state.phonon_worker, &state.phonon_last_activity),
     ] {
         let idle_long_enough = last.lock().unwrap()
             .map(|t| t.elapsed() >= limit).unwrap_or(false);
@@ -126,6 +133,7 @@ pub fn worker_status(state: State<AppState>) -> serde_json::Value {
         "idle_unload_secs": secs,
         "ane": info(&state.ane_worker, &state.ane_last_activity),
         "mlx": info(&state.mlx_worker, &state.mlx_last_activity),
+        "phonon": info(&state.phonon_worker, &state.phonon_last_activity),
         "pytorch": info(&state.worker, &state.worker_last_activity),
     })
 }
@@ -140,6 +148,7 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, kind: &str) -> Re
     let mut guard = match kind {
         "ane" => state.ane_worker.lock().unwrap(),
         "mlx" => state.mlx_worker.lock().unwrap(),
+        "phonon" => state.phonon_worker.lock().unwrap(),
         _ => state.worker.lock().unwrap(),
     };
     if let Some(w) = guard.as_mut() {
@@ -152,6 +161,7 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, kind: &str) -> Re
     let (python, script, log_name, label) = match kind {
         "ane" => (base.join("ane-env/bin/python"), base.join("ane_worker.py"), "ane-worker.log", "ANE"),
         "mlx" => (base.join("ane-env/bin/python"), base.join("mlx_worker.py"), "mlx-worker.log", "MLX"),
+        "phonon" => (base.join("ane-env/bin/python"), base.join("phonon_worker.py"), "phonon-worker.log", "Phonon"),
         _ => (base.join(".venv/bin/python"), base.join("worker.py"), "worker.log", "PyTorch"),
     };
     if !python.exists() || !script.exists() {
@@ -216,6 +226,7 @@ pub fn ensure_worker(app: &AppHandle, state: &State<AppState>, kind: &str) -> Re
         match kind_owned.as_str() {
             "ane" => *st.ane_worker.lock().unwrap() = None,
             "mlx" => *st.mlx_worker.lock().unwrap() = None,
+            "phonon" => *st.phonon_worker.lock().unwrap() = None,
             _ => *st.worker.lock().unwrap() = None,
         }
         clear_activity(&st, &kind_owned);
@@ -286,6 +297,7 @@ pub async fn send_request(
         let mut guard = match kind {
             "ane" => state.ane_worker.lock().unwrap(),
             "mlx" => state.mlx_worker.lock().unwrap(),
+            "phonon" => state.phonon_worker.lock().unwrap(),
             _ => state.worker.lock().unwrap(),
         };
         let w = guard.as_mut().ok_or("Worker tidak berjalan.")?;
@@ -650,6 +662,7 @@ pub fn unload_workers(state: State<AppState>) -> Result<bool, String> {
         ("pytorch", &state.worker),
         ("ane", &state.ane_worker),
         ("mlx", &state.mlx_worker),
+        ("phonon", &state.phonon_worker),
     ] {
         let mut guard = slot.lock().unwrap();
         if let Some(mut w) = guard.take() {
@@ -668,7 +681,7 @@ pub fn stop(state: State<AppState>) -> Result<(), String> {
         let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
     }
     let mut signalled = false;
-    for slot in [&state.worker, &state.ane_worker, &state.mlx_worker] {
+    for slot in [&state.worker, &state.ane_worker, &state.mlx_worker, &state.phonon_worker] {
         let guard = slot.lock().unwrap();
         if let Some(w) = guard.as_ref() {
             let _ = Command::new("/bin/kill")
