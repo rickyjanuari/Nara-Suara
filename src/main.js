@@ -71,12 +71,19 @@ function renderEngineSegmented() {
     b.classList.toggle("active", b.dataset.engine === engineKey));
 }
 function updateEngineNote() {
+  const isPhonon = engineKey === "phonon";
+  const controlsPanel = document.querySelector("#tab-biasa .controls-grid");
+  if (controlsPanel) controlsPanel.hidden = isPhonon;
   document.querySelectorAll(".first-note").forEach((el) => el.textContent =
     engineKey === "ane"
       ? "Engine Tercepat (ANE): generate lebih cepat dari durasi audio (±0,8×), model dimuat ±3 detik sekali."
-      : engineKey === "fast"
-        ? "Engine Cepat (Rust/Metal): generate ±1,5× durasi audio, tanpa muat model lama."
-        : "Engine PyTorch: generate pertama memuat model ±1–2 menit; berikutnya lebih cepat.");
+      : engineKey === "phonon"
+        ? "Engine Phonon: ultra-cepat (~7 ms) khusus Bahasa Inggris dengan suara bawaan (belum mendukung clone suara lokal)."
+        : engineKey === "mlx"
+          ? "Engine MLX: berjalan native di Apple Silicon GPU (ganti model di Pengaturan → Model Engine MLX)."
+          : engineKey === "fast"
+            ? "Engine Cepat (Rust/Metal): generate ±1,5× durasi audio, tanpa muat model lama."
+            : "Engine PyTorch: kualitas maksimum + otomatis memuat LoRA suaramu; generate pertama ±1–2 menit.");
 }
 document.querySelectorAll("#engine-segmented button").forEach((btn) => {
   btn.addEventListener("click", () => {
