@@ -14,13 +14,15 @@ import worker_common as wc
 
 _model = None
 _loaded_lang = None
+_cloned_voices = {}
 
 
 def load_model(lang="en"):
-    global _model, _loaded_lang
+    global _model, _loaded_lang, _cloned_voices
     lang = lang or os.environ.get("NARASUARA_PHONON_LANG") or "en"
     if _model is not None and _loaded_lang == lang:
         return _model
+    _cloned_voices = {}
     wc.emit({"type": "status", "msg": f"Memuat Gradium Phonon ({lang})…"})
     t0 = time.time()
     for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
@@ -42,11 +44,35 @@ def load_model(lang="en"):
     return _model
 
 
+def _get_cloned_voice(model, ref):
+    if ref in _cloned_voices:
+        return _cloned_voices[ref]
+    import numpy as np
+    import soundfile as sf
+
+    pcm, sr = sf.read(ref, dtype="float32")
+    if pcm.ndim > 1:
+        pcm = pcm.mean(axis=1)
+    target_sr = getattr(model, "voice_prompt_sample_rate", 24000)
+    if sr != target_sr and len(pcm) > 1:
+        x_old = np.linspace(0.0, 1.0, len(pcm), dtype=np.float64)
+        new_len = int(round(len(pcm) * target_sr / sr))
+        x_new = np.linspace(0.0, 1.0, new_len, dtype=np.float64)
+        pcm = np.interp(x_new, x_old, pcm).astype(np.float32)
+    vname = f"clone_{len(_cloned_voices) + 1}"
+    model.clone_voice(vname, pcm)
+    _cloned_voices[ref] = vname
+    return vname
+
+
 def gen_chunk(model, chunk, mode, control, ref, prompt_text, seed,
               cfg_value=1.7, steps=20):
     import numpy as np
 
-    wav = model.synth(chunk)
+    kw = {}
+    if mode != "design" and ref and os.path.exists(ref) and getattr(model, "supports_voice_cloning", False):
+        kw["voice"] = _get_cloned_voice(model, ref)
+    wav = model.synth(chunk, **kw)
     return np.asarray(wav, dtype=np.float32).reshape(-1)
 
 
